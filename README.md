@@ -39,11 +39,14 @@ uv run agent_chat.py
 - "Agent 互相 @ 接話" 可設定 agent 之間接話的次數上限. 預設為關閉.
 - 按 `Enter` 送出, 按 `Shift+Enter` 換行.
 - 對話可以搜尋, 刪除, 或匯出成 Markdown.
+- 要讓 agent 處理檔案時, 把檔案放進 `workspace/`, 再於訊息中指定檔名.
 
 ## 資料與安全
 
 - 對話存在 `agent_chats/chats.db` (SQLite). 這個資料夾已列入 `.gitignore`.
 - 每次發言都會把該對話的完整內容傳給對應的 CLI, 並使用你的帳號額度.
 - 網頁服務只綁定 `127.0.0.1`, 其他裝置無法連線.
-- Agent 在空的暫存資料夾中執行, 不會自動載入你的專案.
+- 三個 agent 都可以讀取, 新增和修改 `workspace/` 中的檔案. 這個資料夾會自動建立, 並已列入 `.gitignore`.
+- 所有對話共用同一個 `workspace/`. 檔案沒有備份, 重要的檔案請先自行保留一份.
+- Claude 和 Gemini 不能讀取 `workspace/` 以外的檔案. Codex 不能寫入專案的其他位置, 但**可以讀取**其他檔案.
 - 每次發言的時間上限是 600 秒.

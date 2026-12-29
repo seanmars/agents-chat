@@ -3,7 +3,7 @@
 # requires-python = ">=3.10"
 # dependencies = []
 # ///
-"""Claude、Codex、Gemini 三方聊天室 (本機網頁版)。
+"""Claude、Codex、Gemini agent chat room (本機網頁版)。
 
 用法:
   uv run agent_chat.py
@@ -12,6 +12,7 @@
 前提: claude、codex、agy (Antigravity CLI) 已安裝並登入。
 若使用舊版 Gemini CLI,加上 --gemini-cli gemini。
 所有對話存在同資料夾的 agent_chats/chats.db (SQLite)。
+三個 agent 都可以讀寫同資料夾的 workspace/。
 """
 import argparse
 import json
@@ -22,7 +23,6 @@ import signal
 import sqlite3
 import subprocess
 import sys
-import tempfile
 import threading
 import time
 import webbrowser
@@ -36,6 +36,7 @@ USER = "使用者"
 TIMEOUT = 600  # 每次發言的秒數上限
 MAX_CHAIN = 20
 DATA_DIR = Path(__file__).resolve().parent / "agent_chats"
+WORKSPACE = Path(__file__).resolve().parent / "workspace"  # agent 可讀寫的資料夾
 MENTION = re.compile(
     r"(?<![A-Za-z0-9._%+-])@(claude|codex|gemini|all|全部)(?![A-Za-z0-9_-])", re.I)
 
@@ -53,12 +54,16 @@ def find_mentions(text):
 # ---------- 呼叫 CLI ----------
 
 def build_commands(gemini_cli):
-    gemini = (["agy", "--sandbox", "--input-format", "stream-json",
+    """各 CLI 的指令。執行時的 cwd 是 WORKSPACE,權限只開放編輯該資料夾。"""
+    gemini = (["agy", "--sandbox", "--mode", "accept-edits",
+               "--add-dir", str(WORKSPACE), "--input-format", "stream-json",
                "--output-format", "stream-json"]
-              if gemini_cli == "agy" else ["gemini"])
+              if gemini_cli == "agy" else ["gemini", "--approval-mode", "auto_edit"])
     return {
-        "Claude": ["claude", "-p", "--tools", ""],
-        "Codex": ["codex", "exec", "--sandbox", "read-only", "--ephemeral",
+        "Claude": ["claude", "-p", "--restricted", "--strict-mcp-config",
+                   "--tools", "Read,Write,Edit,Glob,Grep",
+                   "--permission-mode", "acceptEdits"],
+        "Codex": ["codex", "exec", "--sandbox", "workspace-write", "--ephemeral",
                   "--skip-git-repo-check", "-"],
         "Gemini": gemini,
     }
@@ -106,7 +111,8 @@ def make_prompt(name, messages, may_mention):
         f"你是 {name},正在一個群組聊天室,成員有使用者、{'、'.join(others)} 和你。\n"
         "下方是到目前為止的完整對話,所有成員都看得到。\n\n"
         "規則:用繁體中文與台灣用語,技術名詞保留英文;簡潔直接;"
-        "回應其他人的具體論點,不同意就直說並給理由;不要使用工具或修改檔案;"
+        "回應其他人的具體論點,不同意就直說並給理由;"
+        f"需要時可以讀取和寫入共用資料夾 {WORKSPACE} 內的檔案(所有成員共用),不要存取其他位置,改了檔案就在發言中說明;"
         f"只輸出你的發言內容,不要加上自己的名字。{rule}\n\n"
         f"=== 對話開始 ===\n{log}\n=== 對話結束 ===\n\n"
         f"現在輪到你({name})發言:"
@@ -344,25 +350,24 @@ class Room:
         is_agy = cmd[0] == "agy"
         if is_agy:
             prompt = json.dumps({"event": "user", "message": {"content": prompt}}) + "\n"
-        # 在空的暫存資料夾執行,避免 agent 自動載入你的專案
-        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as cwd:
-            proc = subprocess.Popen(
-                [exe] + cmd[1:], cwd=cwd, stdin=subprocess.PIPE,
-                stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                text=True, encoding="utf-8", errors="replace",
-                start_new_session=os.name != "nt")
-            with self.cond:
-                stale = epoch != run.epoch
-                if not stale:
-                    run.proc = proc
-            if stale:
-                kill_tree(proc)
-            try:
-                out, err = proc.communicate(prompt, timeout=TIMEOUT)
-            except subprocess.TimeoutExpired:
-                kill_tree(proc)
-                proc.communicate()
-                raise RuntimeError(f"超過 {TIMEOUT} 秒沒有回應")
+        WORKSPACE.mkdir(exist_ok=True)
+        proc = subprocess.Popen(
+            [exe] + cmd[1:], cwd=WORKSPACE, stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            text=True, encoding="utf-8", errors="replace",
+            start_new_session=os.name != "nt")
+        with self.cond:
+            stale = epoch != run.epoch
+            if not stale:
+                run.proc = proc
+        if stale:
+            kill_tree(proc)
+        try:
+            out, err = proc.communicate(prompt, timeout=TIMEOUT)
+        except subprocess.TimeoutExpired:
+            kill_tree(proc)
+            proc.communicate()
+            raise RuntimeError(f"超過 {TIMEOUT} 秒沒有回應")
         if proc.returncode != 0:
             detail = (err.strip() + "\n" + out.strip()).strip()[-600:]
             raise RuntimeError(f"exit code {proc.returncode}:{detail or '沒有任何輸出'}")
@@ -378,7 +383,7 @@ class Room:
 PAGE = r"""<!DOCTYPE html>
 <html lang="zh-Hant"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>三方聊天室</title>
+<title>Agents Chat Room</title>
 <style>
 :root{color-scheme:light dark;
  --bg:#f4f6f5;--panel:#fff;--ink:#1b2422;--dim:#5d6a67;--line:#d5dcda;
