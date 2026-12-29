@@ -1,0 +1,13 @@
+# 對話紀錄 (chats.db, 匯入後的舊版 JSON)
+agent_chats/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+
+# 作業系統與編輯器
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
