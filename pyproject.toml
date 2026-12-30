@@ -4,11 +4,14 @@ version = "0.1.0"
 description = "Claude, Codex, Antigravity 聊天室 (本機網頁版)"
 readme = "README.md"
 requires-python = ">=3.11"
-dependencies = []
+dependencies = [
+    "textual>=8.2",
+]
 
 [project.scripts]
 server = "agents_chat.cli:main"
 build = "agents_chat.build:main"
+setup = "agents_chat.setup:main"
 
 [build-system]
 requires = ["hatchling"]

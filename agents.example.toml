@@ -1,4 +1,5 @@
-# 複製這個檔案為 agents.toml, 再改成你要的 agent. 沒有 agents.toml 時無法啟動.
+# 執行 uv run setup 可以用選單建立 agents.toml. 沒有 agents.toml 時無法啟動.
+# 也可以複製這個檔案為 agents.toml, 再改成你要的 agent.
 #
 # 每個 [[agents]] 是一個 agent, 數量不限, 同一個 provider 可以重複使用.
 #   provider  必填. claude, codex 或 antigravity

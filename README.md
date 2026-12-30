@@ -20,13 +20,17 @@ Claude, Codex, Antigravity 聊天室. 在 `agents.toml` 設定參與的 agent, �
 
 ## 設定 agent
 
-複製範例檔, 再修改內容. 沒有 `agents.toml` 時無法啟動.
+用選單建立或修改 `agents.toml`. 沒有 `agents.toml` 時無法啟動.
 
 ```sh
-cp agents.example.toml agents.toml
+uv run setup
 ```
 
-每個 `[[agents]]` 是一個 agent. 數量不限, 同一個 provider 可以重複使用.
+- 按鍵顯示在畫面下方. 按 `Ctrl+S` 儲存並離開.
+- "CLI" 欄位顯示需要的指令是否已安裝.
+- 儲存時會重寫整個檔案, 原本的註解不會保留.
+
+也可以複製 `agents.example.toml` 為 `agents.toml`, 再直接修改. 每個 `[[agents]]` 是一個 agent. 數量不限, 同一個 provider 可以重複使用.
 
 ```toml
 [[agents]]
@@ -121,12 +125,13 @@ uv run server
 | 路徑                           | 內容                                             |
 | ------------------------------ | ------------------------------------------------ |
 | `backend/agents_chat/cli.py`   | 指令列入口                                       |
+| `backend/agents_chat/setup.py` | 建立 `agents.toml` 的 TUI (Textual)               |
 | `backend/agents_chat/build.py` | build 網頁: 執行 `pnpm install` 和 `pnpm build` |
 | `backend/agents_chat/server.py`| JSON API, 發言的 stream 與靜態檔案               |
 | `backend/agents_chat/room.py`  | 聊天室狀態與發言排程                             |
 | `backend/agents_chat/store.py` | SQLite 存取                                      |
 | `backend/agents_chat/prompts.py` | 組合 prompt, 清理回覆                          |
-| `backend/agents_chat/agents/`  | 讀取 `agents.toml`, 各 CLI 的指令, 輸出解析與子行程管理 |
+| `backend/agents_chat/agents/`  | 讀寫 `agents.toml`, 各 CLI 的指令, 輸出解析與子行程管理 |
 | `frontend/src/`                | 網頁 (Vite, Vue, AI SDK UI). build 結果在 `frontend/dist/`, 不放進 git |
 | `tests/`                       | 後端測試, 以及 `tests/ui/` 的網頁情境腳本        |
 

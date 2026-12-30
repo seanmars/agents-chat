@@ -1,4 +1,5 @@
-"""讀取 agents.toml."""
+"""讀取, 檢查和寫入 agents.toml."""
+import json
 import re
 import tomllib
 
@@ -18,16 +19,26 @@ class SettingsError(ValueError):
 
 def load_agents(path):
     """回傳 (agent 的 list, 警告的 list)."""
+    return parse_agents(read_items(path))
+
+
+def read_items(path):
+    """回傳檔案中每個 [[agents]] 的原始內容, 還沒有檢查."""
     try:
         data = tomllib.loads(path.read_text(encoding="utf-8-sig"))  # 記事本可能會加上 BOM
     except FileNotFoundError:
         raise SettingsError(
-            f"找不到 {path}。請複製 agents.example.toml 為 agents.toml,再設定參與的 agent") from None
+            f"找不到 {path}。請執行 uv run setup 建立,或複製 agents.example.toml 為 agents.toml") from None
     except (OSError, ValueError) as err:
         raise SettingsError(f"無法讀取 {path}:{err}") from None
     items = data.pop("agents", None)
     if data:
         raise SettingsError(f"agents.toml 有不支援的設定:{', '.join(data)}。只能使用 [[agents]]")
+    return items
+
+
+def parse_agents(items):
+    """檢查全部的 [[agents]], 回傳 (agent 的 list, 警告的 list)."""
     if not isinstance(items, list) or not items:
         raise SettingsError("agents.toml 至少要有一個 [[agents]]")
 
@@ -43,6 +54,17 @@ def load_agents(path):
         if warning:
             warnings.append(f"{agent.name}:{warning}")
     return agents, warnings
+
+
+def write_items(path, items):
+    """寫入 agents.toml. items 必須先通過 parse_agents 的檢查."""
+    blocks = ["# 由 uv run setup 產生. 參數說明請見 README.md\n"]
+    for item in items:
+        # JSON 字串的跳脫方式和 TOML 的 basic string 相容
+        lines = [f"{key} = {json.dumps(item[key], ensure_ascii=False)}\n"
+                 for key in KEYS if key in item]
+        blocks.append("".join(["[[agents]]\n", *lines]))
+    path.write_text("\n".join(blocks), encoding="utf-8")
 
 
 def _parse(item, counts):
