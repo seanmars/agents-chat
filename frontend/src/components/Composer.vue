@@ -103,9 +103,11 @@ defineExpose({ insertMention, focus });
   <footer>
     <div id="box">
       <MentionMenu v-if="options.length" :names="options" :picked="picked" @pick="insertMention" />
+      <slot />
       <textarea
         id="text"
         ref="input"
+        rows="1"
         aria-label="訊息"
         placeholder="輸入訊息,用 @ 指定誰回應"
         @input="suggest"

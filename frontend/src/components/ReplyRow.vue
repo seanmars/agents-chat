@@ -13,7 +13,12 @@ const time = computed(() => row.time?.slice(5, 16).replace("-", "/"));
   <!-- 發言中的內容完成後才朗讀 -->
   <div
     class="row"
-    :class="{ error: row.status === 'error', wait: speaking, live: speaking && row.text }"
+    :class="{
+      me: row.who === USER,
+      error: row.status === 'error',
+      wait: speaking,
+      live: speaking && row.text,
+    }"
     :style="colorOf(row.who)"
     :aria-live="speaking ? 'off' : undefined"
   >

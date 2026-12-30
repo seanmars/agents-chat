@@ -184,10 +184,33 @@ async (page) => {
       const background = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
       await page.emulateMedia({ colorScheme: "light" });
       await open();
-      same("淺色", await background(), "rgb(244, 246, 245)");
+      same("淺色", await background(), "rgb(247, 247, 251)");
       await page.emulateMedia({ colorScheme: "dark" });
-      same("深色", await background(), "rgb(20, 26, 25)");
+      same("深色", await background(), "rgb(40, 42, 54)");
       await page.emulateMedia({ colorScheme: "light" });
+    },
+
+    async theme() {
+      const background = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+      const [light, dracula] = ["rgb(247, 247, 251)", "rgb(40, 42, 54)"];
+      await page.emulateMedia({ colorScheme: "light" });
+      await open();
+      try {
+        await button("切換為深色主題").click();
+        same("切換為深色", await background(), dracula);
+        await open();
+        same("重新整理後保留深色", await background(), dracula);
+
+        await page.emulateMedia({ colorScheme: "dark" });
+        await button("切換為淺色主題").click();
+        same("切換為淺色", await background(), light);
+        await open();
+        same("選擇優先於系統設定", await background(), light);
+        await shown(button("切換為深色主題"));
+      } finally {
+        await page.evaluate(() => localStorage.removeItem("theme"));
+        await page.emulateMedia({ colorScheme: "light" });
+      }
     },
 
     async export() {

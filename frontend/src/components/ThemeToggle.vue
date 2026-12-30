@@ -1,0 +1,21 @@
+<script setup lang="ts">
+import { computed } from "vue";
+import { useTheme } from "../composables/useTheme";
+
+const { theme, toggle } = useTheme();
+const label = computed(() => (theme.value === "dark" ? "切換為淺色主題" : "切換為深色主題"));
+</script>
+
+<template>
+  <button id="theme" :aria-label="label" :title="label" @click="toggle">
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <template v-if="theme === 'dark'">
+        <circle cx="12" cy="12" r="4" />
+        <path
+          d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4"
+        />
+      </template>
+      <path v-else d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z" />
+    </svg>
+  </button>
+</template>
