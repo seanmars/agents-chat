@@ -1,0 +1,4 @@
+minimumReleaseAgeExclude:
+  - '@ai-sdk/gateway@4.0.183'
+  - '@ai-sdk/vue@4.0.213'
+  - ai@7.1.23

@@ -2,11 +2,12 @@
 
 Claude, Codex, Gemini 聊天室. 啟動時選擇參與的 agent, 再到本機網頁用 `@` 點名. 它們會在同一個對話中同時或依序回應你, 也可以互相接話.
 
-主程式是單一檔案 `agent_chat.py`. 相依套件由 uv 自動安裝.
+相依套件由 uv 自動安裝.
 
 ## 需求
 
-- [uv](https://docs.astral.sh/uv/): 會依 script 內的設定選用 Python 3.10 以上版本.
+- [uv](https://docs.astral.sh/uv/): 會依 `pyproject.toml` 的設定選用 Python 3.10 以上版本.
+- [Node.js](https://nodejs.org/) 22.12 以上版本和 [pnpm](https://pnpm.io/): 用來 build 網頁.
 - 已安裝並登入的 agent CLI:
 
 | Agent  | 指令                     |
@@ -18,6 +19,15 @@ Claude, Codex, Gemini 聊天室. 啟動時選擇參與的 agent, 再到本機網
 只需要安裝你想使用的 agent. 至少要有一個.
 
 ## 啟動
+
+第一次啟動前, 以及更新程式碼後, 先 build 網頁:
+
+```sh
+pnpm --dir frontend install
+pnpm --dir frontend build
+```
+
+然後啟動:
 
 ```sh
 uv run server
@@ -33,6 +43,7 @@ uv run server
 | `--port <port>`       | 指定 port                            | `8765` |
 | `--gemini-cli <name>` | Gemini 使用的 CLI: `agy` 或 `gemini` | `agy`  |
 | `--no-browser`        | 不自動開啟瀏覽器                     |        |
+| `--dev-origin <url>`  | 允許 Vite 開發伺服器呼叫 API, 請見[開發](#開發) |  |
 
 ## 使用方式
 
@@ -43,6 +54,7 @@ uv run server
 - 沒有 `@` 任何人的訊息只會留在紀錄中, 不會觸發回應.
 - "Agent 互相 @ 接話" 可設定 agent 之間接話的次數上限. 預設為關閉.
 - 按 `Enter` 送出, 按 `Shift+Enter` 換行.
+- agent 發言時不能送出訊息. 你可以先輸入文字, 等發言結束或按"停止"後再送出.
 - 對話可以搜尋, 刪除, 或匯出成 Markdown.
 - 要讓 agent 處理檔案時, 把檔案放進 `workspace/`, 再於訊息中指定檔名.
 
@@ -60,3 +72,37 @@ uv run server
 - 同時回應時, 多位 agent 可能修改同一個檔案並互相覆蓋. 請改用依序回應, 或指定各自負責的檔案.
 - Claude 和 Gemini 不能讀取 `workspace/` 以外的檔案. Codex 不能寫入專案的其他位置, 但**可以讀取**其他檔案.
 - 每次發言的時間上限是 600 秒.
+
+## 專案結構
+
+| 路徑                           | 內容                                             |
+| ------------------------------ | ------------------------------------------------ |
+| `backend/agents_chat/cli.py`   | 指令列入口, 選擇參與的 agent                     |
+| `backend/agents_chat/server.py`| JSON API, 發言的 stream 與靜態檔案               |
+| `backend/agents_chat/room.py`  | 聊天室狀態與發言排程                             |
+| `backend/agents_chat/store.py` | SQLite 存取                                      |
+| `backend/agents_chat/prompts.py` | 組合 prompt, 清理回覆                          |
+| `backend/agents_chat/agents/`  | 各 CLI 的指令, 輸出解析與子行程管理              |
+| `frontend/src/`                | 網頁 (Vite, Vue, AI SDK UI). build 結果在 `frontend/dist/`, 不放進 git |
+| `tests/`                       | 後端測試, 以及 `tests/ui/` 的網頁情境腳本        |
+
+前後端只透過 `/api/*` 溝通. 發言以 AI SDK 的 UI message stream protocol 送出.
+
+`ai` 和 `@ai-sdk/vue` 的版本是固定的. 請一起升級.
+
+## 開發
+
+用兩個終端機分別啟動後端和 Vite, 再開啟 <http://localhost:5173>:
+
+```sh
+uv run server --no-browser --dev-origin http://localhost:5173
+pnpm --dir frontend dev
+```
+
+測試使用假的 agent CLI, 不會使用帳號額度:
+
+```sh
+uv run python -m unittest discover -s tests
+```
+
+網頁情境腳本需要 `playwright-cli`. 執行方式請見 `tests/ui/server.py`.
