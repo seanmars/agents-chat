@@ -23,8 +23,7 @@ Claude, Codex, Gemini 聊天室. 啟動時選擇參與的 agent, 再到本機網
 第一次啟動前, 以及更新程式碼後, 先 build 網頁:
 
 ```sh
-pnpm --dir frontend install
-pnpm --dir frontend build
+uv run build
 ```
 
 然後啟動:
@@ -78,6 +77,7 @@ uv run server
 | 路徑                           | 內容                                             |
 | ------------------------------ | ------------------------------------------------ |
 | `backend/agents_chat/cli.py`   | 指令列入口, 選擇參與的 agent                     |
+| `backend/agents_chat/build.py` | build 網頁: 執行 `pnpm install` 和 `pnpm build` |
 | `backend/agents_chat/server.py`| JSON API, 發言的 stream 與靜態檔案               |
 | `backend/agents_chat/room.py`  | 聊天室狀態與發言排程                             |
 | `backend/agents_chat/store.py` | SQLite 存取                                      |

@@ -1,6 +1,6 @@
 """啟動 UI 情境用的測試 server: 假 agent, 暫存資料庫, 固定的歷史對話.
 
-用法: pnpm --dir frontend build
+用法: uv run build
       uv run python tests/ui/server.py [--port 8790]
 然後: playwright-cli open http://127.0.0.1:8790/
       playwright-cli run-code --filename=tests/ui/scenario.js

@@ -10,6 +10,7 @@ dependencies = [
 
 [project.scripts]
 server = "agents_chat.cli:main"
+build = "agents_chat.build:main"
 
 [build-system]
 requires = ["hatchling"]

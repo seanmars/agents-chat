@@ -2,7 +2,7 @@
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-FRONTEND = ROOT / "frontend" / "dist"  # pnpm build 的結果
+FRONTEND = ROOT / "frontend" / "dist"  # uv run build 的結果
 DATA_DIR = ROOT / "agent_chats"
 WORKSPACE = ROOT / "workspace"  # agent 可讀寫的資料夾
 

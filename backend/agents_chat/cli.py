@@ -76,8 +76,7 @@ def main():
         stream.reconfigure(encoding="utf-8", errors="replace")
     args = parse_args()
     if not (FRONTEND / "index.html").is_file():
-        sys.exit("找不到網頁檔案。請先在專案根目錄執行:\n"
-                 "  pnpm --dir frontend install\n  pnpm --dir frontend build")
+        sys.exit("找不到網頁檔案。請先在專案根目錄執行:uv run build")
 
     agents = build_agents(args.gemini_cli)
     names = select_agents(args.agents, agents)

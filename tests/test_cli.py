@@ -15,7 +15,7 @@ class MissingBuildTest(unittest.TestCase):
               mock.patch.object(cli, "Server") as server,
               self.assertRaises(SystemExit) as stopped):
             cli.main()
-        self.assertIn("pnpm --dir frontend build", stopped.exception.code)
+        self.assertIn("uv run build", stopped.exception.code)
         server.assert_not_called()
 
 
