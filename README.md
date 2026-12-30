@@ -2,7 +2,7 @@
 
 Claude, Codex, Gemini 聊天室. 啟動時選擇參與的 agent, 再到本機網頁用 `@` 點名. 它們會在同一個對話中同時或依序回應你, 也可以互相接話.
 
-整個程式是單一檔案 `agent_chat.py`, 沒有第三方 Python 套件.
+主程式是單一檔案 `agent_chat.py`. 相依套件由 uv 自動安裝.
 
 ## 需求
 
@@ -20,10 +20,10 @@ Claude, Codex, Gemini 聊天室. 啟動時選擇參與的 agent, 再到本機網
 ## 啟動
 
 ```sh
-uv run agent_chat.py
+uv run server
 ```
 
-程式會列出 agent 並請你輸入編號, 例如 `1,3`. 直接按 `Enter` 會選擇全部已安裝的 agent.
+程式會顯示多選選單. 用上下鍵移動, 用空白鍵勾選, 按 `Enter` 確認. 預設會勾選全部已安裝的 agent.
 
 選擇後, 程式會自動開啟 <http://127.0.0.1:8765>. 按 `Ctrl+C` 結束. 要更換 agent 時, 請重新啟動.
 
@@ -38,7 +38,7 @@ uv run agent_chat.py
 
 - 用 `@Claude`, `@Codex`, `@Gemini` 點名. 用 `@all` 或 `@全部` 點名全部參與的 agent. 點名未參與的 agent 不會有回應.
 - "點名多位時" 可選擇回應方式:
-  - **同時回應** (預設): 被點名的 agent 同時開始, 先完成的先顯示. 它們在下一回合才看得到彼此的發言.
+  - **同時回應** (預設): 被點名的 agent 同時開始, 發言內容會逐字顯示. 它們在下一回合才看得到彼此的發言.
   - **依序回應**: 一次一位. 後發言的 agent 看得到先前的內容. 適合辯論, 或請多位 agent 修改檔案.
 - 沒有 `@` 任何人的訊息只會留在紀錄中, 不會觸發回應.
 - "Agent 互相 @ 接話" 可設定 agent 之間接話的次數上限. 預設為關閉.
@@ -50,6 +50,7 @@ uv run agent_chat.py
 
 - 對話存在 `agent_chats/chats.db` (SQLite). 這個資料夾已列入 `.gitignore`.
 - agent 第一次發言時會收到該對話的完整內容. 之後會續接同一個 session, 只收到新訊息. 每次發言都會使用你的帳號額度.
+- Codex 透過 `codex app-server` 執行, 因為 `codex exec` 不支援逐字輸出.
 - 停止, 發言失敗, 或找不到 session 時, 下一次發言會改用新的 session, 並重送完整內容. `--gemini-cli gemini` 不支援續接, 每次都會重送.
 - 傳給 agent 的每則訊息都會標示發言者. 發言中的假標記會失效, 以降低 agent 仿冒你或其他 agent 的風險.
 - session 由各 CLI 保存在自己的資料夾. 在聊天室刪除對話時, **不會**刪除 CLI 保存的 session.

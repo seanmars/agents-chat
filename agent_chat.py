@@ -1,12 +1,12 @@
 #!/usr/bin/env -S uv run --script
 # /// script
 # requires-python = ">=3.10"
-# dependencies = []
+# dependencies = ["questionary>=2.1"]
 # ///
 """Claude、Codex、Gemini agent chat room (本機網頁版)。
 
 用法:
-  uv run agent_chat.py
+  uv run server
 
 選擇參與的 agent 後,會自動開啟 http://127.0.0.1:8765,按 Ctrl+C 結束。
 用 --agents claude,codex 可以跳過詢問。
@@ -24,13 +24,17 @@ import signal
 import sqlite3
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import webbrowser
+from collections import deque
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
+
+import questionary
 
 NAMES = ["Claude", "Codex", "Gemini"]  # 所有支援的 agent,實際參與的由啟動時選擇
 AGENT_KEYS = {"claude": "Claude", "codex": "Codex",
@@ -67,23 +71,14 @@ def parse_agents(text):
 
 
 def ask_agents(commands, ready):
-    by_number = {str(i): n for i, n in enumerate(NAMES, 1)}
-    print("選擇參與的 agent (輸入編號,例如 1,3。直接按 Enter = 全部已安裝):")
-    for number, name in by_number.items():
-        label = "Antigravity (@Gemini)" if commands[name][0] == "agy" else name
-        print(f"  {number}. {label:<22} {'已安裝' if name in ready else '未安裝'}")
-    while True:
-        picks = [p for p in re.split(r"[,\uff0c\s]+", input("> ")) if p]
-        if not picks:
-            return ready
-        if any(p not in by_number for p in picks):
-            print(f"請輸入 1 到 {len(NAMES)} 的編號,用逗號分隔")
-            continue
-        names = [n for number, n in by_number.items() if number in picks]
-        missing = [n for n in names if n not in ready]
-        if not missing:
-            return names
-        print(f"尚未安裝:{', '.join(missing)}")
+    """用多選選單詢問。預設勾選全部已安裝的 agent,未安裝的不能勾選。"""
+    choices = [questionary.Choice(
+        "Antigravity (@Gemini)" if commands[n][0] == "agy" else n, value=n,
+        checked=n in ready, disabled=None if n in ready else "未安裝") for n in NAMES]
+    return questionary.checkbox(
+        "選擇參與的 agent", choices=choices,
+        instruction="(上下鍵移動,空白鍵勾選,a 全選,Enter 確認)",
+        validate=lambda picked: bool(picked) or "請至少選擇一個 agent").unsafe_ask()
 
 
 def select_agents(chosen, commands):
@@ -96,7 +91,7 @@ def select_agents(chosen, commands):
         return chosen
     if not ready:
         sys.exit("找不到任何 agent CLI。請先安裝 claude、codex 或 agy")
-    if not sys.stdin.isatty():
+    if not (sys.stdin.isatty() and sys.stdout.isatty()):
         return ready
     try:
         return ask_agents(commands, ready)
@@ -117,15 +112,17 @@ def build_commands(gemini_cli):
     return {
         "Claude": ["claude", "-p", "--restricted", "--strict-mcp-config",
                    "--tools", "Read,Write,Edit,Glob,Grep",
-                   "--permission-mode", "acceptEdits", "--output-format", "json"],
-        "Codex": ["codex", "exec", "--sandbox", "workspace-write",
-                  "--skip-git-repo-check", "--json"],
+                   "--permission-mode", "acceptEdits", "--output-format", "stream-json",
+                   "--verbose", "--include-partial-messages"],
+        # codex exec --json 沒有逐字輸出,app-server 才有。sandbox 在 CodexStream 設定
+        "Codex": ["codex", "app-server"],
         "Gemini": gemini,
     }
 
 
-# 續接 session 時加在指令最後的參數。不在表中的 CLI 每次都重送完整對話
-RESUME = {"claude": "--resume", "codex": "resume", "agy": "--conversation"}
+# 續接 session 時加在指令最後的參數。codex 改用 thread/resume,不需要參數。
+# 不在表中的 CLI 每次都重送完整對話
+RESUME = {"claude": "--resume", "codex": None, "agy": "--conversation"}
 SESSION_LOST = re.compile(
     r"no conversation found|no rollout found|conversation \S+ not found", re.I)
 
@@ -134,49 +131,151 @@ class SessionLost(RuntimeError):
     """CLI 找不到要續接的 session。這時 agent 還沒開始工作,可以安全重試。"""
 
 
-def parse_output(cli, stdout):
-    """回傳 (發言, session ID, 錯誤訊息)。"""
-    if cli not in RESUME:
-        return stdout.strip(), None, ""
-    events = []
-    for line in stdout.splitlines():
+class Stream:
+    """逐行解析 CLI 的輸出。text 是目前這則發言,結束時就是正式回覆。
+
+    agent 使用工具時會有多則發言,新的一則會取代前一則。
+    這個類別處理純文字輸出 (gemini),其他 CLI 由子類別解析 JSON。"""
+    keep_stdin = False  # True 代表要和 CLI 雙向溝通,送出 prompt 後不關閉 stdin
+
+    def __init__(self, prompt, session=None):
+        self.prompt = prompt
+        self.resume = session  # 要續接的 session
+        self.text = ""
+        self.session = None
+        self.error = ""
+        self.done = False      # CLI 已回報這次發言結束
+
+    def opening(self):
+        """啟動後寫入 stdin 的內容。"""
+        return self.prompt
+
+    def feed(self, line):
+        """處理一行輸出,回傳要寫入 stdin 的內容。"""
+        self.text += line
+        return ""
+
+    def finish(self):
+        """輸出結束時呼叫。"""
+
+
+class JsonStream(Stream):
+    def feed(self, line):
         try:
-            data = json.loads(line)
+            event = json.loads(line)
         except ValueError:
-            continue
-        events += [e for e in (data if isinstance(data, list) else [data])
-                   if isinstance(e, dict)]
-    text, session, error = "", None, ""
-    if cli == "codex":
-        done = False
-        for e in events:
-            kind, item = e.get("type"), e.get("item") or {}
-            if kind == "thread.started":
-                session = e.get("thread_id")
-            elif kind == "item.completed" and item.get("type") == "agent_message":
-                text = item.get("text") or ""  # 最後一則才是正式回覆
-            elif kind == "turn.completed":
-                done = True
-            elif kind in ("error", "turn.failed"):
-                error = (e.get("error") or {}).get("message") or e.get("message") or error
-        # 有完成就代表途中的錯誤 (例如重新連線) 已經恢復
-        error = "" if done else error or "codex 沒有完成這次發言"
-    elif cli == "claude":
-        result = next((e for e in reversed(events) if e.get("type") == "result"), None)
-        if result is None:
-            return "", None, "claude 沒有回傳結果"
-        text, session = result.get("result") or "", result.get("session_id")
-        if result.get("is_error"):
-            error = text or f"claude 狀態:{result.get('subtype')}"
-    else:
-        result = next((e.get("result") or {} for e in reversed(events)
-                       if e.get("event") == "result"), None)
-        if result is None:
-            return "", None, "agy 沒有回傳結果"
-        text, session = result.get("response") or "", result.get("conversation_id")
-        if result.get("status") != "SUCCESS":
-            error = result.get("error") or f"agy 狀態:{result.get('status')}"
-    return text.strip(), session, error
+            return ""
+        return (self.on_event(event) or "") if isinstance(event, dict) else ""
+
+    def finish(self):
+        if not self.done and not self.error:
+            self.error = "CLI 沒有完成這次發言"
+
+
+class ClaudeStream(JsonStream):
+    def on_event(self, e):
+        if e.get("type") == "stream_event" and not e.get("parent_tool_use_id"):
+            event = e.get("event") or {}
+            delta = event.get("delta") or {}
+            if event.get("type") == "message_start":
+                self.text = ""
+            elif delta.get("type") == "text_delta":
+                self.text += delta.get("text") or ""
+        elif e.get("type") == "result":
+            self.done = True
+            self.text, self.session = e.get("result") or "", e.get("session_id")
+            if e.get("is_error"):
+                self.error = (self.text or "\n".join(map(str, e.get("errors") or []))
+                              or f"claude 狀態:{e.get('subtype')}")
+
+
+class AgyStream(JsonStream):
+    step = None
+
+    def opening(self):
+        return json.dumps({"event": "user", "message": {"content": self.prompt}}) + "\n"
+
+    def on_event(self, e):
+        if e.get("event") == "step_update":
+            step = e.get("step_update") or {}
+            if step.get("step_type") == "agent_response" and step.get("text_delta"):
+                if step.get("step_index") != self.step:
+                    self.step, self.text = step.get("step_index"), ""
+                self.text += step["text_delta"]
+        elif e.get("event") == "result":
+            result = e.get("result") or {}
+            self.done = True
+            self.text, self.session = result.get("response") or "", result.get("conversation_id")
+            if result.get("status") != "SUCCESS":
+                self.error = result.get("error") or f"agy 狀態:{result.get('status')}"
+
+
+class CodexStream(JsonStream):
+    """codex app-server 的 JSON-RPC:initialize -> thread/start 或 resume -> turn/start。"""
+    keep_stdin = True
+    item = None
+
+    @staticmethod
+    def message(**data):
+        return json.dumps(data) + "\n"
+
+    def opening(self):
+        thread = {"cwd": str(WORKSPACE), "sandbox": "workspace-write", "approvalPolicy": "never"}
+        if self.resume:
+            thread.update(threadId=self.resume, excludeTurns=True)
+        client = {"name": "agents-chat", "title": None, "version": "1"}
+        return (self.message(id=1, method="initialize",
+                             params={"clientInfo": client, "capabilities": None})
+                + self.message(method="initialized")
+                + self.message(id=2, params=thread,
+                               method="thread/resume" if self.resume else "thread/start"))
+
+    def on_event(self, e):
+        method, params = e.get("method"), e.get("params") or {}
+        if method is None:  # 我們送出的 request 的回應
+            if "error" in e:
+                self.error, self.done = (e["error"] or {}).get("message") or "codex 錯誤", True
+            elif e.get("id") == 2:
+                self.session = e["result"]["thread"]["id"]
+                return self.message(id=3, method="turn/start", params={
+                    "threadId": self.session,
+                    "input": [{"type": "text", "text": self.prompt, "text_elements": []}]})
+            return ""
+        if "id" in e:  # codex 要求核准或輸入。聊天室無法回答,直接拒絕才不會卡住
+            return self.message(id=e["id"], error={"code": -32601, "message": "not supported"})
+        if params.get("threadId") != self.session:  # 例如 subagent 的 thread
+            return ""
+        item = params.get("item") or {}
+        if method == "item/agentMessage/delta":
+            if params.get("itemId") != self.item:
+                self.item, self.text = params.get("itemId"), ""
+            self.text += params.get("delta") or ""
+        elif method == "item/completed" and item.get("type") == "agentMessage":
+            self.item, self.text = item.get("id"), item.get("text") or ""
+        elif method == "turn/completed":
+            turn = params.get("turn") or {}
+            self.done = True
+            if turn.get("status") != "completed":
+                self.error = ((turn.get("error") or {}).get("message")
+                              or f"codex 狀態:{turn.get('status')}")
+        return ""
+
+
+STREAMS = {"claude": ClaudeStream, "codex": CodexStream, "agy": AgyStream}
+
+
+def write_stdin(proc, text, close):
+    """CLI 可能提早結束。這時寫入會失敗,錯誤原因由輸出和 exit code 判斷。"""
+    try:
+        proc.stdin.write(text)
+        proc.stdin.flush()
+    except OSError:
+        pass
+    if close:
+        try:
+            proc.stdin.close()
+        except OSError:
+            pass
 
 
 def kill_tree(proc):
@@ -361,6 +460,8 @@ class Run:
     def __init__(self):
         self.queue = []
         self.running = {}   # 這一回合還在發言的 agent -> process (尚未啟動時是 None)
+        self.drafts = {}    # 發言中的 agent -> 目前收到的文字
+        self.draft_version = 0
         self.parallel = True
         self.chain_left = 0
         self.epoch = 0      # 停止或刪除時 +1,讓進行中的回覆作廢
@@ -408,6 +509,7 @@ class Room:
         run.queue.clear()
         run.chain_left = 0
         running, run.running = run.running, {}
+        run.drafts.clear()
         for proc in running.values():
             if proc:
                 kill_tree(proc)
@@ -452,14 +554,24 @@ class Room:
         with self.cond:
             return self.store.search(query)
 
-    def snapshot(self, chat, since):
-        """有變化才立刻回傳,否則最多等 20 秒 (long polling)。"""
+    def snapshot(self, chat, since, draft):
+        """有變化才立刻回傳,否則最多等 20 秒 (long polling)。
+
+        只有發言中的文字變動時,只回傳 drafts,不重送整個對話。"""
+        def current():
+            return self.runs.get(chat) or Run()
+
         with self.cond:
-            self.cond.wait_for(lambda: self.version != since, timeout=20)
-            run = self.runs.get(chat) or Run()
+            self.cond.wait_for(lambda: self.version != since
+                               or current().draft_version != draft, timeout=20)
+            run = current()
+            live = {"version": self.version, "draft": run.draft_version,
+                    "drafts": {n: clean_reply(n, t) for n, t in run.drafts.items()}}
+            if self.version == since:
+                return live
             busy = {c for c, x in self.runs.items() if x.running or x.queue}
             return {
-                "version": self.version,
+                **live,
                 "chat": chat if chat is not None and self.store.exists(chat) else None,
                 "chats": [{**c, "busy": c["id"] in busy} for c in self.store.chats()],
                 "messages": self.store.messages(chat),
@@ -534,6 +646,7 @@ class Room:
             if epoch != run.epoch:
                 return
             run.running.pop(name, None)
+            run.drafts.pop(name, None)
             self.store.add(chat, name, text, kind)
             if kind == "msg":
                 replies.append((name, text))
@@ -549,37 +662,81 @@ class Room:
         exe = shutil.which(cli)
         if exe is None:
             raise RuntimeError(f"找不到指令 {cli},請確認已安裝,並重開終端機再啟動")
-        if cli == "agy":
-            prompt = json.dumps({"event": "user", "message": {"content": prompt}}) + "\n"
+        stream = STREAMS.get(cli, Stream)(prompt, session)
+        resume = [RESUME[cli], session] if session and RESUME[cli] else []
         WORKSPACE.mkdir(exist_ok=True)
-        proc = subprocess.Popen(
-            [exe] + cmd[1:] + ([RESUME[cli], session] if session else []),
-            cwd=WORKSPACE, stdin=subprocess.PIPE,
-            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-            text=True, encoding="utf-8", errors="replace",
-            start_new_session=os.name != "nt")
-        with self.cond:
-            stale = epoch != run.epoch
-            if not stale:
-                run.running[name] = proc
-        if stale:
-            kill_tree(proc)
-        try:
-            out, err = proc.communicate(prompt, timeout=TIMEOUT)
-        except subprocess.TimeoutExpired:
-            kill_tree(proc)
-            proc.communicate()
+        # stderr 寫入暫存檔,避免 pipe 塞滿時卡住 CLI
+        with tempfile.TemporaryFile() as err_file:
+            proc = subprocess.Popen(
+                [exe] + cmd[1:] + resume,
+                cwd=WORKSPACE, stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE, stderr=err_file,
+                text=True, encoding="utf-8", errors="replace",
+                start_new_session=os.name != "nt")
+            with self.cond:
+                stale = epoch != run.epoch
+                if not stale:
+                    run.running[name] = proc
+            if stale:
+                kill_tree(proc)
+            tail, timed_out = self._read(name, proc, stream, run, epoch)
+            err_file.seek(0)
+            err = err_file.read().decode("utf-8", "replace").strip()
+        if timed_out and not stream.done:
             raise RuntimeError(f"超過 {TIMEOUT} 秒沒有回應")
-        reply, new_session, error = parse_output(cli, out)
-        if proc.returncode != 0 or error:
-            detail = "\n".join(x for x in (error, err.strip()) if x) or out.strip()
+        stream.finish()
+        # app-server 在發言完成後才由我們關閉,它的 exit code 和發言無關
+        failed = proc.returncode != 0 and not (stream.keep_stdin and stream.done)
+        if failed or stream.error:
+            detail = "\n".join(x for x in (stream.error, err) if x) or "".join(tail).strip()
             if session and SESSION_LOST.search(detail):
                 raise SessionLost(detail)
             raise RuntimeError(f"exit code {proc.returncode}:{detail[-600:] or '沒有任何輸出'}")
-        reply = clean_reply(name, reply)
+        reply = clean_reply(name, stream.text)
         if not reply:
-            raise RuntimeError("沒有任何輸出。" + err.strip()[-400:])
-        return reply, new_session
+            raise RuntimeError("沒有任何輸出。" + err[-400:])
+        return reply, stream.session
+
+    def _read(self, name, proc, stream, run, epoch):
+        """邊讀輸出邊更新草稿,直到 CLI 結束。回傳 (最後幾行輸出, 是否逾時)。"""
+        tail = deque(maxlen=20)
+        timed_out = threading.Event()
+
+        def expire():
+            timed_out.set()
+            kill_tree(proc)
+
+        timer = threading.Timer(TIMEOUT, expire)
+        timer.daemon = True
+        timer.start()
+        try:
+            write_stdin(proc, stream.opening(), close=not stream.keep_stdin)
+            for line in proc.stdout:
+                tail.append(line)
+                before = stream.text
+                answer = stream.feed(line)
+                if answer:
+                    write_stdin(proc, answer, close=False)
+                if stream.text != before:
+                    with self.cond:
+                        if epoch == run.epoch:
+                            run.drafts[name] = stream.text
+                            run.draft_version += 1
+                            self.cond.notify_all()
+                if stream.done and stream.keep_stdin:
+                    break
+            if stream.keep_stdin:
+                write_stdin(proc, "", close=True)  # app-server 讀到 EOF 就會結束
+                try:
+                    proc.communicate(timeout=10)
+                except subprocess.TimeoutExpired:
+                    kill_tree(proc)
+            proc.wait()
+        finally:
+            timer.cancel()
+            kill_tree(proc)
+            proc.stdout.close()
+        return tail, timed_out.is_set()
 
 
 # ---------- 網頁 ----------
@@ -643,6 +800,8 @@ main{flex:1;overflow-y:auto;padding:24px 20px}
 .at{font-weight:700;color:var(--c)}
 .error .body{color:var(--err)}
 .wait .body{color:var(--dim)}
+.wait.live .body{color:inherit}
+.live .body::after{content:"▍";color:var(--c)}
 #empty{color:var(--dim);max-width:36em}
 footer{border-top:1px solid var(--line);background:var(--panel);padding:12px 20px 16px}
 #box{max-width:900px;margin:0 auto;position:relative}
@@ -680,7 +839,7 @@ select{background:var(--panel);border:1px solid var(--line);border-radius:6px;pa
 const NAMES=["Claude","Codex","Gemini"],$=id=>document.getElementById(id);
 const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e};
 const color=n=>`var(--${NAMES.includes(n)?n:"me"})`;
-let state={version:-1,chats:[],messages:[],names:[],running:[],queue:[],missing:[]},drawn=0;
+let state={version:-1,draft:-1,drafts:{},chats:[],messages:[],names:[],running:[],queue:[],missing:[]},drawn=0;
 let chat=+location.hash.slice(1)||null,first=chat===null,results=null,sure=null,abort=new AbortController();
 
 // 只用 textContent 組出內容,agent 的輸出不會被當成 HTML 執行
@@ -710,19 +869,28 @@ function row(who,time,content,cls=""){
 function render(){
   const main=$("main"),log=$("log"),atEnd=main.scrollHeight-main.scrollTop-main.clientHeight<80;
   if(state.messages.length<drawn){log.textContent="";drawn=0}
-  log.querySelectorAll(".wait").forEach(e=>e.remove());$("empty")?.remove();
+  $("empty")?.remove();
   for(;drawn<state.messages.length;drawn++){
     const m=state.messages[drawn];
-    log.append(row(m.who,m.time,body(m.kind==="error"?"發言失敗:"+m.text:m.text),m.kind));
+    log.insertBefore(row(m.who,m.time,body(m.kind==="error"?"發言失敗:"+m.text:m.text),m.kind),log.querySelector(".wait"));
   }
   if(!drawn){const e=el("p","","輸入主題並 @ 想聽的對象,例如「@all 三人團隊適合用 microservices 嗎?」。沒有 @ 任何人時,訊息只會留在紀錄裡,之後被點名的 agent 都會讀到。");e.id="empty";log.append(e)}
-  for(const n of state.running)log.append(row(n,"",el("div","body","思考中…"),"wait"));
+  renderDrafts();
   $("seats").replaceChildren(...state.names.map(n=>{
     const on=state.running.includes(n),b=el("button","seat"+(on?" on":""),"@"+n);b.style.setProperty("--c",color(n));
     const s=state.missing.includes(n)?"未安裝":on?"思考中":state.queue.includes(n)?"排隊中":"";
     if(s)b.append(el("small","",s));b.onclick=()=>insert(n);return b}));
   $("export").disabled=!state.messages.length;drawList();
   $("stop").disabled=!state.running.length&&!state.queue.length;
+  if(atEnd)main.scrollTop=main.scrollHeight;
+}
+// 發言中的文字。只更新這幾列,不重畫其他部分
+function renderDrafts(){
+  const main=$("main"),log=$("log"),atEnd=main.scrollHeight-main.scrollTop-main.clientHeight<80;
+  log.querySelectorAll(".wait").forEach(e=>e.remove());
+  for(const n of state.running){
+    const t=state.drafts[n],r=row(n,"",t?body(t):el("div","body","思考中…"),t?"wait live":"wait");
+    r.setAttribute("aria-live","off");log.append(r)} // 完成後才朗讀
   if(atEnd)main.scrollTop=main.scrollHeight;
 }
 function drawList(){
@@ -743,14 +911,16 @@ function drawList(){
 function go(id){
   chat=id;first=false;history.replaceState(null,"",id?"#"+id:location.pathname);
   $("log").textContent="";drawn=0;document.body.classList.remove("nav");
-  Object.assign(state,{version:-1,messages:[],running:[],queue:[]});
+  Object.assign(state,{version:-1,draft:-1,drafts:{},messages:[],running:[],queue:[]});
   render();$("text").focus();abort.abort();
 }
 async function poll(){
   for(;;){
     abort=new AbortController();const id=chat;
-    try{const r=await fetch(`/api/state?since=${state.version}${id?"&chat="+id:""}`,{signal:abort.signal});if(!r.ok)throw 0;
+    try{const r=await fetch(`/api/state?since=${state.version}&draft=${state.draft}${id?"&chat="+id:""}`,{signal:abort.signal});if(!r.ok)throw 0;
       const next=await r.json();if(id!==chat)continue;
+      if(!next.chats){ // 只有草稿變動;稍等再問,把多個 delta 合併成一次更新
+        Object.assign(state,next);$("net").hidden=true;renderDrafts();await new Promise(r=>setTimeout(r,50));continue}
       const fresh=state.version<0;state=next;$("net").hidden=true;
       if(id&&next.chat===null){go(null);continue}
       if(first&&next.chats.length){go(next.chats[0].id);continue}
@@ -861,9 +1031,10 @@ def make_handler(room, port):
                 try:
                     chat = int(query["chat"][0]) if "chat" in query else None
                     since = int(query.get("since", ["-1"])[0])
+                    draft = int(query.get("draft", ["-1"])[0])
                 except ValueError:
                     return self.reply(400, {"error": "bad request"})
-                return self.reply(200, room.snapshot(chat, since))
+                return self.reply(200, room.snapshot(chat, since, draft))
             if path == "/api/search":
                 return self.reply(200, room.search(query.get("q", [""])[0].strip()))
             self.reply(404, {"error": "not found"})
