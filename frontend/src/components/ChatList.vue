@@ -60,7 +60,7 @@ onBeforeUnmount(() => document.removeEventListener("click", cancelDelete, true))
 </script>
 
 <template>
-  <nav id="side" aria-label="對話列表">
+  <nav aria-label="對話列表">
     <div class="top">
       <button id="new" @click="$emit('open', null)">開新對話</button>
       <input

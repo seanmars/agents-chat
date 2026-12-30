@@ -79,6 +79,22 @@ async (page) => {
       same("新對話沒有 hash", page.url(), home);
     },
 
+    async agents() {
+      await open();
+      const details = page.getByRole("region", { name: "Agent 資訊" });
+      const items = details.getByRole("listitem");
+      same("顯示全部 agent 的設定", (await items.allInnerTexts()).map((t) => t.split(/\n+/)), [
+        ["Claude", "claude", "opus", "effort high"],
+        ["Codex", "codex", "gpt-6-sol", "effort low"],
+        ["Gemini", "antigravity", "gemini-4-neon", "effort medium", "未安裝 CLI"],
+      ]);
+      same("使用 agent 的顏色", await style(details.getByText("Codex", { exact: true }), "color"),
+        await style(seat("Codex"), "color"));
+      const [list, box] = [await nav.boundingBox(), await details.boundingBox()];
+      same("在對話列表下方", [box.x, box.y], [list.x, list.y + list.height]);
+      same("貼齊底部", box.y + box.height, page.viewportSize().height);
+    },
+
     async search() {
       await open();
       await find.fill("鳳梨");

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, useTemplateRef, watch } from "vue";
+import AgentDetails from "./components/AgentDetails.vue";
 import AgentSeats from "./components/AgentSeats.vue";
 import ChatList from "./components/ChatList.vue";
 import ChatLog from "./components/ChatLog.vue";
@@ -39,13 +40,16 @@ watch(current, (id) => {
 
 <template>
   <div class="app" :class="{ nav: sidebar }">
-    <ChatList
-      :chats="chats ?? []"
-      :current="current"
-      :remove="remove"
-      @open="openChat"
-      @failed="refresh"
-    />
+    <div id="side">
+      <ChatList
+        :chats="chats ?? []"
+        :current="current"
+        :remove="remove"
+        @open="openChat"
+        @failed="refresh"
+      />
+      <AgentDetails :agents="agents" />
+    </div>
     <div id="room" @click="sidebar = false">
       <header>
         <button id="toggle" @click.stop="sidebar = true">對話列表</button>

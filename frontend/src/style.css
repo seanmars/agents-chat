@@ -76,13 +76,19 @@ button:disabled {
   outline-offset: 1px;
 }
 
-/* ---------- 對話列表 ---------- */
+/* ---------- 左側欄: 對話列表和 agent 資訊 ---------- */
 #side {
   width: 272px;
   flex: none;
   display: flex;
   flex-direction: column;
   background: var(--side);
+}
+#side nav {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
 }
 #side .top {
   display: grid;
@@ -181,6 +187,49 @@ li.on .del,
   background: var(--err);
   color: var(--on-accent);
   font-weight: 700;
+}
+
+#agents {
+  flex: none;
+  max-height: 45%; /* agent 很多時在區塊內捲動, 保留對話列表的空間 */
+  overflow-y: auto;
+  padding: 10px 12px 12px 24px;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+  line-height: 1.5;
+}
+#agents h2 {
+  margin: 0 0 6px;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--dim);
+}
+#agents ul {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* 兩欄: 名字和 provider, model 和 effort */
+#agents li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 10px;
+  overflow-wrap: anywhere;
+}
+#agents b {
+  font-size: 14px;
+  color: var(--c);
+}
+#agents span:nth-of-type(odd) {
+  text-align: right;
+  color: var(--dim);
+}
+#agents em {
+  grid-column: 1 / -1;
+  font-style: normal;
+  color: var(--err);
 }
 
 /* ---------- 標題列 ---------- */

@@ -96,6 +96,7 @@ uv run server
 - "Agent 互相 @ 接話" 可設定 agent 之間接話的次數上限. 預設為關閉.
 - 按 `Enter` 送出, 按 `Shift+Enter` 換行.
 - agent 發言時不能送出訊息. 你可以先輸入文字, 等發言結束或按"停止"後再送出.
+- 左側欄下方顯示每個 agent 的 provider, model, effort, 以及 CLI 是否未安裝.
 - 對話可以搜尋, 刪除, 或匯出成 Markdown.
 - 用右上角的按鈕切換淺色或深色 (Dracula) 主題. 瀏覽器會記住你的選擇. 選擇之前, 主題跟隨系統設定.
 - 每個對話有自己的資料夾. 要讓 agent 處理檔案時:
