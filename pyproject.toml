@@ -1,12 +1,10 @@
 [project]
 name = "agents-chat"
 version = "0.1.0"
-description = "Claude, Codex, Gemini 聊天室 (本機網頁版)"
+description = "Claude, Codex, Antigravity 聊天室 (本機網頁版)"
 readme = "README.md"
-requires-python = ">=3.10"
-dependencies = [
-    "questionary>=2.1",
-]
+requires-python = ">=3.11"
+dependencies = []
 
 [project.scripts]
 server = "agents_chat.cli:main"

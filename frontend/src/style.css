@@ -10,9 +10,13 @@
   --dim: light-dark(#5a5870, #bfc4de);
   --accent: light-dark(#644ac9, #bd93f9);
   --on-accent: light-dark(#fff, #21222c);
-  --Claude: light-dark(#a34d14, #ffb86c);
-  --Codex: light-dark(#14710a, #50fa7b);
-  --Gemini: light-dark(#036a96, #8be9fd);
+  /* 依 agents.toml 的順序使用. 數量要和 color.ts 相同 */
+  --agent-1: light-dark(#a34d14, #ffb86c);
+  --agent-2: light-dark(#14710a, #50fa7b);
+  --agent-3: light-dark(#036a96, #8be9fd);
+  --agent-4: light-dark(#a3144d, #ff79c6);
+  --agent-5: light-dark(#644ac9, #bd93f9);
+  --agent-6: light-dark(#7a6510, #f1fa8c);
   --me: var(--ink);
   --err: light-dark(#b8301f, #ff5555);
   --code: Consolas, "Cascadia Mono", Menlo, "Microsoft JhengHei UI", "PingFang TC", monospace;

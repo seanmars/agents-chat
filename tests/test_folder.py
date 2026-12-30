@@ -121,15 +121,15 @@ class MigrationTest(RoomCase):
         self.assertNotEqual(chats[0]["uuid"], chats[1]["uuid"])
 
     def test_drops_sessions_that_know_the_old_folder(self):
-        self.assertEqual(self.open_old().take_session(1, "Claude"), (None, 0))
+        self.assertEqual(self.open_old().take_session(1, "Claude", "claude"), (None, 0))
 
     def test_runs_once(self):
         store = self.open_old()
         chats = store.chats()
-        store.save_session(1, "Claude", "new-session", 1)
+        store.save_session(1, "Claude", "claude", "new-session", 1)
         again = self.open_old()
         self.assertEqual(again.chats(), chats)
-        self.assertEqual(again.take_session(1, "Claude"), ("new-session", 1))
+        self.assertEqual(again.take_session(1, "Claude", "claude"), ("new-session", 1))
 
     def test_folders_of_old_chats_are_created(self):
         store = self.open_old()

@@ -3,6 +3,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 FRONTEND = ROOT / "frontend" / "dist"  # uv run build 的結果
+AGENTS_FILE = ROOT / "agents.toml"  # 參與聊天的 agent
 DATA_DIR = ROOT / "agent_chats"
 WORKSPACE = ROOT / "workspace"  # 每個對話在這裡有自己的子目錄, 名稱是對話的 UUID
 

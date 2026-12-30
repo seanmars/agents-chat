@@ -9,8 +9,12 @@ class ApiTest(ServerCase):
 
     def test_agents(self):
         self.assertEqual(self.api("GET", "/api/agents"), (200, [
-            {"name": "Claude", "installed": True}, {"name": "Codex", "installed": True},
-            {"name": "Gemini", "installed": False}]))
+            {"name": "Claude", "installed": True,
+             "provider": "claude", "model": "opus", "effort": "high"},
+            {"name": "Codex", "installed": True,
+             "provider": "codex", "model": "gpt-6-sol", "effort": "low"},
+            {"name": "Gemini", "installed": False,
+             "provider": "antigravity", "model": "gemini-4-neon", "effort": "medium"}]))
 
     def test_create_uses_text_as_title(self):
         status, created = self.api("POST", "/api/chats", {"text": " @all 午餐  吃什麼 "})

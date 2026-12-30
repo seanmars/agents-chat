@@ -6,7 +6,7 @@ class Stream:
     """逐行解析 CLI 的輸出. text 是目前這則發言, 結束時就是正式回覆.
 
     agent 使用工具時會有多則發言, 新的一則會取代前一則.
-    這個類別處理純文字輸出 (gemini), 其他 CLI 由子類別解析 JSON."""
+    每行是一個 JSON 物件. 子類別實作 on_event."""
     keep_stdin = False  # True 代表要和 CLI 雙向溝通, 送出 prompt 後不關閉 stdin
 
     def __init__(self, prompt, folder, session=None):
@@ -24,17 +24,6 @@ class Stream:
 
     def feed(self, line):
         """處理一行輸出, 回傳要寫入 stdin 的內容."""
-        self.text += line
-        return ""
-
-    def finish(self):
-        """輸出結束時呼叫."""
-
-
-class JsonStream(Stream):
-    """每行是一個 JSON 物件. 子類別實作 on_event."""
-
-    def feed(self, line):
         try:
             event = json.loads(line)
         except ValueError:
@@ -42,11 +31,12 @@ class JsonStream(Stream):
         return (self.on_event(event) or "") if isinstance(event, dict) else ""
 
     def finish(self):
+        """輸出結束時呼叫."""
         if not self.done and not self.error:
             self.error = "CLI 沒有完成這次發言"
 
 
-class ClaudeStream(JsonStream):
+class ClaudeStream(Stream):
     def on_event(self, e):
         if e.get("type") == "stream_event" and not e.get("parent_tool_use_id"):
             event = e.get("event") or {}
@@ -63,7 +53,7 @@ class ClaudeStream(JsonStream):
                               or f"claude 狀態:{e.get('subtype')}")
 
 
-class AgyStream(JsonStream):
+class AgyStream(Stream):
     step = None
 
     def opening(self):
@@ -84,17 +74,23 @@ class AgyStream(JsonStream):
                 self.error = result.get("error") or f"agy 狀態:{result.get('status')}"
 
 
-class CodexStream(JsonStream):
+class CodexStream(Stream):
     """codex app-server 的 JSON-RPC: initialize -> thread/start 或 resume -> turn/start."""
     keep_stdin = True
     item = None
+
+    def __init__(self, prompt, folder, session=None, *, model, effort):
+        super().__init__(prompt, folder, session)
+        self.model = model
+        self.effort = effort
 
     @staticmethod
     def message(**data):
         return json.dumps(data) + "\n"
 
     def opening(self):
-        thread = {"cwd": str(self.folder), "sandbox": "workspace-write", "approvalPolicy": "never"}
+        thread = {"cwd": str(self.folder), "model": self.model,
+                  "sandbox": "workspace-write", "approvalPolicy": "never"}
         if self.resume:
             thread.update(threadId=self.resume, excludeTurns=True)
         client = {"name": "agents-chat", "title": None, "version": "1"}
@@ -112,7 +108,7 @@ class CodexStream(JsonStream):
             elif e.get("id") == 2:
                 self.session = e["result"]["thread"]["id"]
                 return self.message(id=3, method="turn/start", params={
-                    "threadId": self.session,
+                    "threadId": self.session, "effort": self.effort,
                     "input": [{"type": "text", "text": self.prompt, "text_elements": []}]})
             return ""
         if "id" in e:  # codex 要求核准或輸入. 聊天室無法回答, 直接拒絕才不會卡住

@@ -4,6 +4,9 @@ agent_chats/
 # 每個對話的資料夾, agent 可讀寫
 workspace/
 
+# 使用者自己的 agent 設定
+/agents.toml
+
 # Python
 __pycache__/
 *.py[cod]

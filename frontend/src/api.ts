@@ -10,7 +10,13 @@ export type Reply = {
 /** 一則 assistant 訊息是一個 turn, 每位 agent 的每次發言是一個 data-reply part. */
 export type RoomMessage = UIMessage<{ time?: string }, { reply: Reply }>;
 
-export type Agent = { name: string; installed: boolean };
+export type Agent = {
+  name: string;
+  installed: boolean;
+  provider: string;
+  model: string;
+  effort: string | null; // null 代表這個 model 不能設定 effort
+};
 export type ChatItem = {
   id: number;
   title: string;

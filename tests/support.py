@@ -10,20 +10,23 @@ import unittest
 from dataclasses import replace
 from pathlib import Path
 
-from agents_chat.agents import build_agents
+from agents_chat.agents import build_agent
 from agents_chat.room import Room
 from agents_chat.server import Server
 from agents_chat.store import open_store
 
 FAKE_CLI = Path(__file__).with_name("fake_cli.py")
-FORMATS = {"Claude": "claude", "Codex": "codex", "Gemini": "agy"}
+# 名字 -> (provider, model, effort, 假 CLI 的格式)
+AGENTS = {"Claude": ("claude", "opus", "high", "claude"),
+          "Codex": ("codex", "gpt-6-sol", "low", "codex"),
+          "Gemini": ("antigravity", "gemini-4-neon", "medium", "agy")}
 
 
 def fake_agents(folder, missing=()):
     """把真正的 CLI 換成假的. missing 中的 agent 是未安裝."""
-    return [replace(agent, command=("no-such-agent-cli",) if name in missing else
-                    (sys.executable, str(FAKE_CLI), FORMATS[name], name, str(folder)))
-            for name, agent in build_agents("agy").items()]
+    return [replace(build_agent(name, *setting), command=("no-such-agent-cli",) if name in missing
+                    else (sys.executable, str(FAKE_CLI), kind, name, str(folder)))
+            for name, (*setting, kind) in AGENTS.items()]
 
 
 def free_port():

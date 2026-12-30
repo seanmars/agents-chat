@@ -4,7 +4,7 @@ import time
 
 from .agents import SessionLost, kill_tree, run_agent
 from .config import USER
-from .mentions import find_mentions
+from .mentions import find_mentions, strip_mentions
 from .prompts import clean_reply, make_prompt
 from .store import now
 
@@ -98,7 +98,8 @@ class Room:
     # ---------- 給 HTTP 層呼叫 ----------
 
     def list_agents(self):
-        return [{"name": a.name, "installed": a.path is not None} for a in self.agents.values()]
+        return [{"name": a.name, "installed": a.path is not None, "provider": a.provider,
+                 "model": a.model, "effort": a.effort} for a in self.agents.values()]
 
     def list_chats(self, query=""):
         with self.cond:
@@ -110,7 +111,7 @@ class Room:
     def create(self, text):
         """用文字產生標題, 建立對話和它的資料夾. 不存入訊息."""
         with self.cond:
-            chat = self.store.create(text)
+            chat = self.store.create(strip_mentions(text, self.names))
             self._folder(self.store.uuid(chat)).mkdir(parents=True, exist_ok=True)
             return chat
 
@@ -261,9 +262,8 @@ class Room:
                 return
             may_mention = run.chain_left > 0
             folder = self._folder(self.store.uuid(chat))
-            session, seen = None, 0
-            if self.agents[name].resumable:
-                session, seen = self.store.take_session(chat, name)
+            provider = self.agents[name].provider
+            session, seen = self.store.take_session(chat, name, provider)
         try:
             full = make_prompt(name, self.names, messages, may_mention, folder, together)
             if session:
@@ -293,7 +293,7 @@ class Room:
                 replies.append((name, text))
                 if session:
                     # 記錄回合開始時的位置, 同一回合其他人的發言才會在下次送出
-                    self.store.save_session(chat, name, session, messages[-1]["id"])
+                    self.store.save_session(chat, name, provider, session, messages[-1]["id"])
             self.cond.notify_all()
 
     def _ask(self, name, prompt, folder, run, epoch, part, session=None):

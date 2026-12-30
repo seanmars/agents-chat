@@ -13,6 +13,9 @@ function statusOf({ name, installed }: Agent) {
   if (isSpeaking(name)) return "思考中";
   return props.replies.some((r) => r.who === name) ? "排隊中" : "";
 }
+
+const settingOf = ({ provider, model, effort }: Agent) =>
+  [provider, model, effort].filter(Boolean).join(" / ");
 </script>
 
 <template>
@@ -23,6 +26,7 @@ function statusOf({ name, installed }: Agent) {
       class="seat"
       :class="{ on: isSpeaking(agent.name) }"
       :style="colorOf(agent.name)"
+      :title="settingOf(agent)"
       @click="$emit('pick', agent.name)"
       >@{{ agent.name }}<small v-if="statusOf(agent)">{{ statusOf(agent) }}</small></button
     >

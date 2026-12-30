@@ -1,12 +1,12 @@
 import { onScopeDispose, ref, shallowRef } from "vue";
-import { deleteChat, getAgents, getChats, type Agent, type ChatItem } from "../api";
+import { deleteChat, getAgents, getChats, type ChatItem } from "../api";
+import { agents } from "../lib/agents";
 
 const INTERVAL = 2000;
 
 /** 對話列表和 agent. 定期更新, 也用來判斷連線是否中斷. */
 export function useChats() {
   const chats = shallowRef<ChatItem[]>();
-  const agents = shallowRef<Agent[]>([]);
   const offline = ref(false);
   let latest = 0;
   let timer: ReturnType<typeof setTimeout>;

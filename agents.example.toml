@@ -1,0 +1,25 @@
+# 複製這個檔案為 agents.toml, 再改成你要的 agent. 沒有 agents.toml 時無法啟動.
+#
+# 每個 [[agents]] 是一個 agent, 數量不限, 同一個 provider 可以重複使用.
+#   provider  必填. claude, codex 或 antigravity
+#   model     必填. 可用的值請見 README.md
+#   effort    選填. 預設是 medium. 可用的值依 model 而不同
+#   name      選填. 聊天室中 @ 的名字. 預設是 provider 加上序號, 例如 claude1
+
+[[agents]]
+provider = "claude"
+model = "opus"
+
+[[agents]]
+provider = "claude"
+model = "sonnet"
+effort = "high"
+name = "Reviewer"
+
+[[agents]]
+provider = "codex"
+model = "gpt-6.3-astra"
+
+[[agents]]
+provider = "antigravity"
+model = "gemini-4-neon"

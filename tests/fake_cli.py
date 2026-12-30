@@ -26,6 +26,7 @@ def read_message():
 class Claude:
     lost = "No conversation found with session ID"
     folder = None  # 以參數或 JSON-RPC 指定的資料夾
+    model = effort = None  # 以 JSON-RPC 指定
 
     def __init__(self, session):
         self.session = session
@@ -72,12 +73,15 @@ class Codex(Claude):
         read_message(), read_message()  # initialize, initialized
         thread = read_message()
         self.folder = thread["params"]["cwd"]
+        self.model = thread["params"]["model"]
         self.session = thread["params"].get("threadId")
         if self.session and LOST.exists():
             return ""
         self.new = self.session or str(uuid.uuid4())
         emit({"id": 2, "result": {"thread": {"id": self.new}}})
-        return read_message()["params"]["input"][0]["text"]
+        turn = read_message()["params"]
+        self.effort = turn["effort"]
+        return turn["input"][0]["text"]
 
     def begin(self, session):
         self.session = self.new
@@ -112,7 +116,8 @@ resumed = cli.session
 record = FOLDER / f"{time.time_ns()}-{os.getpid()}.json"
 record.with_suffix(".tmp").write_text(json.dumps(
     {"name": name, "args": rest, "resumed": resumed, "prompt": prompt,
-     "cwd": os.getcwd(), "folder": cli.folder}), encoding="utf-8")
+     "cwd": os.getcwd(), "folder": cli.folder,
+     "model": cli.model, "effort": cli.effort}), encoding="utf-8")
 record.with_suffix(".tmp").replace(record)
 
 if resumed and LOST.exists():

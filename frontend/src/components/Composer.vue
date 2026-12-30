@@ -34,7 +34,7 @@ function remember(key: string, initial: string): Ref<string> {
 
 function typedMention() {
   const { value, selectionStart } = input.value!;
-  return value.slice(0, selectionStart).match(/(^|[^A-Za-z0-9._%+-])@([A-Za-z]*)$/);
+  return value.slice(0, selectionStart).match(/(^|[^A-Za-z0-9._%+-])@([\p{L}\p{N}_-]*)$/u);
 }
 
 /** 調整輸入框高度, 並更新 @ 選單. */

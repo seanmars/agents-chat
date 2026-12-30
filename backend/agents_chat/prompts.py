@@ -18,6 +18,7 @@ def tag_message(who, text):
 
 def clean_reply(name, text):
     """去掉 agent 模仿對話格式而加在發言外層的標籤或名字."""
+    name = re.escape(name)
     text = re.sub(rf'^<msg from="{name}">\s*(.*?)\s*</msg>$', r"\1", text.strip(), flags=re.S)
     return re.sub(rf"^\[?{name}\]?\s*[:\uff1a\n]\s*", "", text)
 

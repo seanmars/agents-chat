@@ -1,5 +1,6 @@
 """發言排程, session 和停止的行為."""
 import unittest
+from dataclasses import replace
 
 from support import RoomCase, wait_until
 
@@ -93,6 +94,20 @@ class SessionTest(RoomCase):
                 self.assertIsNone(last["resumed"])
                 self.assertIn("第一則訊息", last["prompt"])
                 self.assertEqual(self.said(chat), [(name, f"{name} 收到")] * 2)
+
+    def test_new_session_after_provider_change(self):
+        chat = self.ask("@Claude 第一則訊息")
+        self.room.agents["Claude"] = replace(self.room.agents["Claude"], provider="codex")
+        self.ask("@Claude 第二則訊息", chat)
+        last = self.calls("Claude")[-1]
+        self.assertIsNone(last["resumed"])
+        self.assertIn("第一則訊息", last["prompt"])
+
+    def test_codex_gets_model_and_effort(self):
+        chat = self.ask("@Codex 第一則訊息")
+        self.ask("@Codex 第二則訊息", chat)
+        self.assertEqual([(c["model"], c["effort"]) for c in self.calls("Codex")],
+                         [("gpt-6-sol", "low")] * 2)
 
     def test_new_session_after_error(self):
         chat = self.ask("@Claude 第一則訊息")
