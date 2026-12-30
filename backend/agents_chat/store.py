@@ -1,8 +1,10 @@
 """以 SQLite 存取對話."""
 import json
 import re
+import secrets
 import sqlite3
 import time
+import uuid
 from datetime import datetime
 
 from .config import USER
@@ -12,7 +14,9 @@ SCHEMA = """
     CREATE TABLE IF NOT EXISTS chats (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         title TEXT NOT NULL,
-        updated TEXT NOT NULL);
+        updated TEXT NOT NULL,
+        uuid TEXT);  -- UUIDv7, 也是對話資料夾的名稱
+    CREATE UNIQUE INDEX IF NOT EXISTS chats_uuid ON chats(uuid);
     CREATE TABLE IF NOT EXISTS messages (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         chat_id INTEGER NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
@@ -58,6 +62,14 @@ def now():
     return time.strftime("%Y-%m-%d %H:%M:%S")
 
 
+def uuid7():
+    """產生 UUIDv7 (RFC 9562): 48 bit 的毫秒時間, 其餘是亂數. Python 3.14 才有內建的 uuid.uuid7."""
+    value = time.time_ns() // 1_000_000 << 80 | secrets.randbits(80)
+    value = value & ~(0xF << 76) | 7 << 76  # version
+    value = value & ~(0b11 << 62) | 0b10 << 62  # variant
+    return str(uuid.UUID(int=value))
+
+
 class Store:
     """對話的存取. 連線由多條執行緒共用, 所有方法都要在持有 Room.cond 時呼叫."""
 
@@ -65,13 +77,28 @@ class Store:
         self.db = sqlite3.connect(path, check_same_thread=False)
         self.db.row_factory = sqlite3.Row
         self.db.execute("PRAGMA foreign_keys = ON")
+        self._add_uuid()
         self.db.executescript(SCHEMA)
+
+    def _add_uuid(self):
+        """替舊版資料庫的對話補上 UUID.
+
+        舊的 session 記得的是所有對話共用的資料夾, 所以一併刪除, 下次改用新的 session."""
+        columns = [x["name"] for x in self.db.execute("PRAGMA table_info(chats)")]
+        if not columns or "uuid" in columns:
+            return
+        with self.db:
+            self.db.execute("BEGIN")  # sqlite3 不會替 ALTER 和 DROP 自動開始 transaction
+            self.db.execute("ALTER TABLE chats ADD COLUMN uuid TEXT")
+            for row in self.db.execute("SELECT id FROM chats ORDER BY id").fetchall():
+                self.db.execute("UPDATE chats SET uuid = ? WHERE id = ?", (uuid7(), row["id"]))
+            self.db.execute("DROP TABLE IF EXISTS sessions")
 
     def create(self, first_text, when=None):
         title = " ".join(MENTION.sub(" ", first_text).split())[:40] or "未命名對話"
         with self.db:
-            return self.db.execute("INSERT INTO chats(title, updated) VALUES (?, ?)",
-                                   (title, when or now())).lastrowid
+            return self.db.execute("INSERT INTO chats(title, updated, uuid) VALUES (?, ?, ?)",
+                                   (title, when or now(), uuid7())).lastrowid
 
     def add(self, chat, who, text, kind="msg", when=None):
         """加入訊息, 回傳 messages.id."""
@@ -91,10 +118,15 @@ class Store:
         return self.db.execute("SELECT 1 FROM chats WHERE id = ?",
                                (chat,)).fetchone() is not None
 
+    def uuid(self, chat):
+        """對話不存在時是 None."""
+        row = self.db.execute("SELECT uuid FROM chats WHERE id = ?", (chat,)).fetchone()
+        return row and row["uuid"]
+
     def chats(self):
         """last 是最後一則訊息的 ID."""
         return [dict(x) for x in self.db.execute("""
-            SELECT id, title, updated,
+            SELECT id, uuid, title, updated,
                    (SELECT max(id) FROM messages WHERE chat_id = chats.id) AS last
             FROM chats ORDER BY updated DESC, id DESC""")]
 
@@ -125,7 +157,7 @@ class Store:
         """找標題或內容含有關鍵字的對話, 附上最近一則符合的片段."""
         like = "%" + re.sub(r"([\\%_])", r"\\\1", query) + "%"
         rows = self.db.execute("""
-            SELECT c.id, c.title, c.updated, m.who, m.text,
+            SELECT c.id, c.uuid, c.title, c.updated, m.who, m.text,
                    (SELECT max(id) FROM messages WHERE chat_id = c.id) AS last
             FROM chats c
             LEFT JOIN messages m ON m.id = (
@@ -135,7 +167,7 @@ class Store:
             ORDER BY c.updated DESC, c.id DESC LIMIT 100""", (like, like))
         found = []
         for row in rows:
-            item = {k: row[k] for k in ("id", "title", "updated", "last")}
+            item = {k: row[k] for k in ("id", "uuid", "title", "updated", "last")}
             if row["text"]:
                 text = " ".join(row["text"].split())
                 at = max(0, text.lower().find(query.lower()) - 15)

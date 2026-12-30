@@ -81,14 +81,19 @@ def to_ui_messages(messages):
 
 
 class Room:
-    """agents 是參與聊天的 agent. 狀態和 store 都由 cond 保護."""
+    """agents 是參與聊天的 agent. 狀態和 store 都由 cond 保護.
 
-    def __init__(self, agents, store):
+    每個對話的 agent 只使用 workspace 中以對話 UUID 命名的子目錄, 對話之間不會互相干擾."""
+
+    def __init__(self, agents, store, workspace):
         self.agents = {agent.name: agent for agent in agents}
         self.names = list(self.agents)
         self.store = store
+        self.workspace = workspace
         self.cond = threading.Condition()
         self.runs = {}
+        for chat in store.chats():  # 讓使用者在 agent 發言前就能放入檔案
+            self._folder(chat["uuid"]).mkdir(parents=True, exist_ok=True)
 
     # ---------- 給 HTTP 層呼叫 ----------
 
@@ -99,12 +104,15 @@ class Room:
         with self.cond:
             chats = self.store.search(query) if query else self.store.chats()
             busy = {chat for chat, run in self.runs.items() if run.turn}
-            return [{**c, "busy": c["id"] in busy} for c in chats]
+            return [{**c, "busy": c["id"] in busy, "folder": str(self._folder(c["uuid"]))}
+                    for c in chats]
 
     def create(self, text):
-        """用文字產生標題並建立對話. 不存入訊息."""
+        """用文字產生標題, 建立對話和它的資料夾. 不存入訊息."""
         with self.cond:
-            return self.store.create(text)
+            chat = self.store.create(text)
+            self._folder(self.store.uuid(chat)).mkdir(parents=True, exist_ok=True)
+            return chat
 
     def history(self, chat):
         """對話不存在時產生 KeyError."""
@@ -170,11 +178,22 @@ class Room:
                 self._abort(chat)
 
     def delete(self, chat):
+        """刪除對話. 資料夾有檔案時會保留, 因為檔案沒有備份."""
         with self.cond:
             self._abort(chat)
             self.runs.pop(chat, None)
+            name = self.store.uuid(chat)
             self.store.delete(chat)
             self.cond.notify_all()
+        if name:
+            try:
+                self._folder(name).rmdir()  # 只能刪除空的資料夾
+            except OSError:
+                pass
+
+    def _folder(self, name):
+        """對話的資料夾. name 是對話的 UUID."""
+        return self.workspace / name
 
     # ---------- 以下方法要在持有 self.cond 時呼叫 ----------
 
@@ -241,23 +260,24 @@ class Room:
             if epoch != run.epoch:
                 return
             may_mention = run.chain_left > 0
+            folder = self._folder(self.store.uuid(chat))
             session, seen = None, 0
             if self.agents[name].resumable:
                 session, seen = self.store.take_session(chat, name)
         try:
-            full = make_prompt(name, self.names, messages, may_mention, together)
+            full = make_prompt(name, self.names, messages, may_mention, folder, together)
             if session:
                 # 自己的發言已經在 session 裡, 只送其他人的新訊息
                 unseen = [m for m in messages if m["id"] > seen and m["who"] != name]
                 try:
                     text, session = self._ask(
-                        name, make_prompt(name, self.names, unseen, may_mention,
+                        name, make_prompt(name, self.names, unseen, may_mention, folder,
                                           together, resumed=True),
-                        run, epoch, part, session)
+                        folder, run, epoch, part, session)
                 except SessionLost:
-                    text, session = self._ask(name, full, run, epoch, part)
+                    text, session = self._ask(name, full, folder, run, epoch, part)
             else:
-                text, session = self._ask(name, full, run, epoch, part)
+                text, session = self._ask(name, full, folder, run, epoch, part)
             kind = "msg"
         except Exception as err:  # 單一 agent 失敗不影響聊天室
             text, kind = str(err), "error"
@@ -276,7 +296,7 @@ class Room:
                     self.store.save_session(chat, name, session, messages[-1]["id"])
             self.cond.notify_all()
 
-    def _ask(self, name, prompt, run, epoch, part, session=None):
+    def _ask(self, name, prompt, folder, run, epoch, part, session=None):
         """執行 agent, 並把進度寫入 run. run 的 epoch 改變後就不再寫入."""
         def on_start(proc):
             with self.cond:
@@ -292,4 +312,4 @@ class Room:
                     run.turn.update(part, text=clean_reply(name, text), status="streaming")
                     self.cond.notify_all()
 
-        return run_agent(self.agents[name], prompt, session, on_start, on_text)
+        return run_agent(self.agents[name], prompt, folder, session, on_start, on_text)

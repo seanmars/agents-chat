@@ -17,6 +17,7 @@ export type ChatItem = {
   updated: string;
   busy: boolean;
   last: number | null; // 最後一則訊息的 messages.id
+  folder: string; // 這個對話的 agent 可讀寫的資料夾
   snippet?: string;
 };
 export type SendOptions = { chain: number; parallel: boolean };

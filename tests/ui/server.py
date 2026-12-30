@@ -53,7 +53,7 @@ def main():
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp:
         store = open_store(Path(temp) / "data")
         seed(store)
-        room = Room(fake_agents(temp, missing=("Gemini",)), store)
+        room = Room(fake_agents(temp, missing=("Gemini",)), store, Path(temp) / "workspace")
         server = Server(room, args.port, args.dev_origin)
         print(f"http://127.0.0.1:{args.port}/", flush=True)
         try:

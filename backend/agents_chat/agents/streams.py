@@ -1,8 +1,6 @@
 """逐行解析各 CLI 的輸出."""
 import json
 
-from ..config import WORKSPACE
-
 
 class Stream:
     """逐行解析 CLI 的輸出. text 是目前這則發言, 結束時就是正式回覆.
@@ -11,8 +9,9 @@ class Stream:
     這個類別處理純文字輸出 (gemini), 其他 CLI 由子類別解析 JSON."""
     keep_stdin = False  # True 代表要和 CLI 雙向溝通, 送出 prompt 後不關閉 stdin
 
-    def __init__(self, prompt, session=None):
+    def __init__(self, prompt, folder, session=None):
         self.prompt = prompt
+        self.folder = folder  # agent 可讀寫的資料夾
         self.resume = session  # 要續接的 session
         self.text = ""
         self.session = None
@@ -95,7 +94,7 @@ class CodexStream(JsonStream):
         return json.dumps(data) + "\n"
 
     def opening(self):
-        thread = {"cwd": str(WORKSPACE), "sandbox": "workspace-write", "approvalPolicy": "never"}
+        thread = {"cwd": str(self.folder), "sandbox": "workspace-write", "approvalPolicy": "never"}
         if self.resume:
             thread.update(threadId=self.resume, excludeTurns=True)
         client = {"name": "agents-chat", "title": None, "version": "1"}

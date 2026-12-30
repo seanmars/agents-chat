@@ -4,6 +4,7 @@ import AgentSeats from "./components/AgentSeats.vue";
 import ChatList from "./components/ChatList.vue";
 import ChatLog from "./components/ChatLog.vue";
 import Composer from "./components/Composer.vue";
+import FolderButton from "./components/FolderButton.vue";
 import ThemeToggle from "./components/ThemeToggle.vue";
 import { useChats } from "./composables/useChats";
 import { useRoom } from "./composables/useRoom";
@@ -50,6 +51,7 @@ watch(current, (id) => {
         <button id="toggle" @click.stop="sidebar = true">對話列表</button>
         <h1>{{ item?.title || "新對話" }}</h1>
         <span v-show="offline" id="net" role="status">與程式的連線中斷</span>
+        <FolderButton :folder="item?.folder" />
         <button
           id="export"
           :disabled="!rows.length"

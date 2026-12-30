@@ -7,7 +7,7 @@ import tempfile
 import threading
 from collections import deque
 
-from ..config import TIMEOUT, WORKSPACE
+from ..config import TIMEOUT
 from ..prompts import clean_reply
 
 SESSION_LOST = re.compile(
@@ -18,22 +18,23 @@ class SessionLost(RuntimeError):
     """CLI 找不到要續接的 session. 這時 agent 還沒開始工作, 可以安全重試."""
 
 
-def run_agent(agent, prompt, session, on_start, on_text):
-    """執行一次 CLI, 回傳 (發言, session ID). 有 session 時續接該 session.
+def run_agent(agent, prompt, folder, session, on_start, on_text):
+    """在 folder 執行一次 CLI, 回傳 (發言, session ID). 有 session 時續接該 session.
 
     on_start(proc) 在 CLI 啟動後呼叫一次, 呼叫端可以用 kill_tree 中止.
     on_text(text) 在發言內容變動時呼叫, text 是到目前為止的完整發言."""
     exe = agent.path
     if exe is None:
         raise RuntimeError(f"找不到指令 {agent.cli},請確認已安裝,並重開終端機再啟動")
-    stream = agent.stream(prompt, session)
+    stream = agent.stream(prompt, folder, session)
     resume = [agent.resume_flag, session] if session and agent.resume_flag else []
-    WORKSPACE.mkdir(exist_ok=True)
+    access = [agent.folder_flag, str(folder)] if agent.folder_flag else []
+    folder.mkdir(parents=True, exist_ok=True)
     # stderr 寫入暫存檔, 避免 pipe 塞滿時卡住 CLI
     with tempfile.TemporaryFile() as err_file:
         proc = subprocess.Popen(
-            [exe, *agent.command[1:], *resume],
-            cwd=WORKSPACE, stdin=subprocess.PIPE,
+            [exe, *agent.command[1:], *access, *resume],
+            cwd=folder, stdin=subprocess.PIPE,
             stdout=subprocess.PIPE, stderr=err_file,
             text=True, encoding="utf-8", errors="replace",
             start_new_session=os.name != "nt")

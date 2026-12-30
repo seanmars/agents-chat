@@ -234,6 +234,23 @@ async (page) => {
       same("沒有訊息時不能匯出", await button("匯出 Markdown").isDisabled(), true);
     },
 
+    async folder() {
+      await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+      const copy = async () => {
+        await button("複製資料夾路徑").click();
+        await shown(button("已複製路徑"));
+        return page.evaluate(() => navigator.clipboard.readText());
+      };
+      await open();
+      const latest = await copy();
+      same("以 UUIDv7 命名", /[\\/]workspace[\\/][\da-f]{8}-[\da-f]{4}-7[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/.test(latest), true);
+      await chat("採購").click();
+      await shown(text("買鳳梨"));
+      same("每個對話不同", (await copy()) !== latest, true);
+      await newChat();
+      same("新對話沒有資料夾", await button("複製資料夾路徑").isDisabled(), true);
+    },
+
     async exportBusy() {
       await open();
       await newChat();

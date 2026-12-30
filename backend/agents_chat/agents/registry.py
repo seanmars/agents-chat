@@ -2,7 +2,6 @@
 import shutil
 from dataclasses import dataclass
 
-from ..config import WORKSPACE
 from .streams import AgyStream, ClaudeStream, CodexStream, Stream
 
 NAMES = ["Claude", "Codex", "Gemini"]  # 所有支援的 agent, 實際參與的由啟動時選擇
@@ -15,6 +14,7 @@ class Agent:
     stream: type[Stream] = Stream  # 解析輸出的類別
     resumable: bool = False  # False 代表每次都重送完整對話
     resume_flag: str | None = None  # 續接 session 時加在指令最後的參數
+    folder_flag: str | None = None  # 用來指定可存取資料夾的參數. None 代表 CLI 以 cwd 為準
 
     @property
     def cli(self):
@@ -27,7 +27,7 @@ class Agent:
 
 
 def build_agents(gemini_cli):
-    """回傳全部支援的 agent. 執行時的 cwd 是 WORKSPACE, 權限只開放編輯該資料夾."""
+    """回傳全部支援的 agent. 執行時的 cwd 是對話的資料夾, 權限只開放編輯該資料夾."""
     claude = Agent(
         "Claude",
         ("claude", "-p", "--restricted", "--strict-mcp-config",
@@ -42,9 +42,8 @@ def build_agents(gemini_cli):
         gemini = Agent(
             "Gemini",
             ("agy", "--sandbox", "--mode", "accept-edits",
-             "--add-dir", str(WORKSPACE), "--input-format", "stream-json",
-             "--output-format", "stream-json"),
-            AgyStream, resumable=True, resume_flag="--conversation")
+             "--input-format", "stream-json", "--output-format", "stream-json"),
+            AgyStream, resumable=True, resume_flag="--conversation", folder_flag="--add-dir")
     else:
         gemini = Agent("Gemini", ("gemini", "--approval-mode", "auto_edit"))
     return {agent.name: agent for agent in (claude, codex, gemini)}

@@ -52,7 +52,8 @@ class RoomCase(unittest.TestCase):
         self.calls_dir.mkdir()
         self.store = open_store(self.folder / "data")
         self.addCleanup(self.store.db.close)
-        self.room = Room(fake_agents(self.calls_dir, self.missing), self.store)
+        self.workspace = self.folder / "workspace"
+        self.room = Room(fake_agents(self.calls_dir, self.missing), self.store, self.workspace)
         self.addCleanup(self._stop)
 
     def _stop(self):

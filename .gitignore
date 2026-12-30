@@ -1,7 +1,7 @@
 # 對話紀錄 (chats.db, 匯入後的舊版 JSON)
 agent_chats/
 
-# agent 可讀寫的共用資料夾
+# 每個對話的資料夾, agent 可讀寫
 workspace/
 
 # Python

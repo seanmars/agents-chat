@@ -7,7 +7,7 @@ import webbrowser
 import questionary
 
 from .agents import NAMES, build_agents
-from .config import DATA_DIR, FRONTEND
+from .config import DATA_DIR, FRONTEND, WORKSPACE
 from .room import Room
 from .server import Server
 from .store import open_store
@@ -80,7 +80,7 @@ def main():
 
     agents = build_agents(args.gemini_cli)
     names = select_agents(args.agents, agents)
-    room = Room([agents[n] for n in names], open_store(DATA_DIR))
+    room = Room([agents[n] for n in names], open_store(DATA_DIR), WORKSPACE)
     try:
         server = Server(room, args.port, args.dev_origin)
     except OSError:

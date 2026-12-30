@@ -4,7 +4,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 FRONTEND = ROOT / "frontend" / "dist"  # uv run build 的結果
 DATA_DIR = ROOT / "agent_chats"
-WORKSPACE = ROOT / "workspace"  # agent 可讀寫的資料夾
+WORKSPACE = ROOT / "workspace"  # 每個對話在這裡有自己的子目錄, 名稱是對話的 UUID
 
 USER = "使用者"
 TIMEOUT = 600  # 每次發言的秒數上限

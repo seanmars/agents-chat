@@ -1,6 +1,6 @@
 """假的 agent CLI. 模擬 claude, codex, agy 的輸出格式.
 
-用法: fake_cli.py <格式> <名字> <紀錄資料夾> [續接參數 session]
+用法: fake_cli.py <格式> <名字> <紀錄資料夾> [--add-dir 資料夾] [續接參數 session]
 
 prompt 中最後一個 [[名字/選項: 內容]] 決定發言內容. 內容中的 (at) 會換成 @.
 選項: slow 逐段輸出, draft 先送出一則會被取代的草稿, fail 以錯誤結束,
@@ -25,6 +25,7 @@ def read_message():
 
 class Claude:
     lost = "No conversation found with session ID"
+    folder = None  # 以參數或 JSON-RPC 指定的資料夾
 
     def __init__(self, session):
         self.session = session
@@ -70,6 +71,7 @@ class Codex(Claude):
     def prompt(self):
         read_message(), read_message()  # initialize, initialized
         thread = read_message()
+        self.folder = thread["params"]["cwd"]
         self.session = thread["params"].get("threadId")
         if self.session and LOST.exists():
             return ""
@@ -101,12 +103,16 @@ kind, name, folder, *rest = sys.argv[1:]
 FOLDER = Path(folder)
 LOST = FOLDER / "lost"
 
-cli = {"claude": Claude, "agy": Agy, "codex": Codex}[kind](rest[1] if rest else None)
+flags = dict(zip(rest[::2], rest[1::2]))
+cli = {"claude": Claude, "agy": Agy, "codex": Codex}[kind](
+    flags.get("--resume") or flags.get("--conversation"))
+cli.folder = flags.get("--add-dir")
 prompt = cli.prompt()
 resumed = cli.session
 record = FOLDER / f"{time.time_ns()}-{os.getpid()}.json"
 record.with_suffix(".tmp").write_text(json.dumps(
-    {"name": name, "args": rest, "resumed": resumed, "prompt": prompt}), encoding="utf-8")
+    {"name": name, "args": rest, "resumed": resumed, "prompt": prompt,
+     "cwd": os.getcwd(), "folder": cli.folder}), encoding="utf-8")
 record.with_suffix(".tmp").replace(record)
 
 if resumed and LOST.exists():

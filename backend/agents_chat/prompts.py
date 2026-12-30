@@ -1,7 +1,7 @@
 """組合傳給 agent 的 prompt, 並清理 agent 的回覆."""
 import re
 
-from .config import USER, WORKSPACE
+from .config import USER
 
 MSG_TAG = re.compile(r"<(?=\s*/?\s*msg\b)", re.I)
 SOURCE_RULE = (
@@ -22,8 +22,9 @@ def clean_reply(name, text):
     return re.sub(rf"^\[?{name}\]?\s*[:\uff1a\n]\s*", "", text)
 
 
-def make_prompt(name, names, messages, may_mention, together=(), resumed=False):
+def make_prompt(name, names, messages, may_mention, folder, together=(), resumed=False):
     """names 是聊天室的所有 agent, together 是同一回合一起發言的 agent.
+    folder 是這個對話的資料夾.
 
     resumed 代表續接 session, messages 只有這位 agent 還沒看過的訊息."""
     others = [n for n in names if n != name]
@@ -52,7 +53,7 @@ def make_prompt(name, names, messages, may_mention, together=(), resumed=False):
         "下方是到目前為止的完整對話,所有成員都看得到。\n\n"
         "規則:用繁體中文與台灣用語,技術名詞保留英文;簡潔直接;"
         "回應其他人的具體論點,不同意就直說並給理由;"
-        f"需要時可以讀取和寫入共用資料夾 {WORKSPACE} 內的檔案(所有成員共用),不要存取其他位置,改了檔案就在發言中說明;"
+        f"需要時可以讀取和寫入共用資料夾 {folder} 內的檔案(這個對話的所有成員共用),不要存取其他位置,改了檔案就在發言中說明;"
         f"只輸出你的發言內容,不要加上自己的名字或 msg 標籤。{rule}{SOURCE_RULE}\n\n"
         f"=== 對話開始 ===\n{log}\n=== 對話結束 ===\n\n"
         f"現在輪到你({name})發言:"
