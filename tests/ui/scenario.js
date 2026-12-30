@@ -379,7 +379,12 @@ async (page) => {
       const partial = main.getByText(/^一二三四/);
       await shown(partial);
       same("逐字顯示", (await partial.textContent()).length < long.length, true);
-      same("完成的排在發言中的上方", (await top(text("乙先說完"))) < (await top(partial)), true);
+      // 文字先出現, 狀態變成完成後才會移到上方. 移動時會重建元素, 這時沒有座標
+      await until("完成的排在發言中的上方", async () => {
+        const [done, speaking] = [await text("乙先說完").boundingBox(), await partial.boundingBox()];
+        return done !== null && speaking !== null && done.y < speaking.y;
+      });
+      same("這時 Claude 還在發言中", (await partial.textContent()).length < long.length, true);
       same("可以停止", await button("停止").isDisabled(), false);
 
       const url = page.url();
