@@ -338,6 +338,67 @@ async (page) => {
       await input.fill("");
     },
 
+    async attach() {
+      const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+      const image = { name: "圖 片.png", mimeType: "image/png", buffer: Buffer.from(PNG, "base64") };
+      const file = (name) => ({ name, mimeType: "text/plain", buffer: Buffer.from("內容") });
+      const previews = page.getByRole("list", { name: "附件" });
+      const chooser = page.locator('input[type="file"]');
+      const choose = (files) => chooser.setInputFiles(files);
+      await open();
+      await newChat();
+      // playwright-cli 會攔截檔案選擇視窗, 所以只確認按鈕會開啟它
+      await chooser.evaluate((node) => node.addEventListener("click", (event) => {
+        event.preventDefault();
+        window.chooserOpened = true;
+      }, { once: true }));
+      await button("加入檔案或圖片").click();
+      same("+ 開啟檔案選擇視窗", await page.evaluate(() => window.chooserOpened), true);
+      await choose([image, file("CLAUDE.md"), file("移除.txt")]);
+      const preview = previews.getByRole("img", { name: "圖 片.png" });
+      await until("圖片預覽", () => preview.evaluate((node) => node.naturalWidth === 1));
+      await shown(previews.getByText("CLAUDE.md"));
+      same("預覽在輸入框上方", (await top(previews)) < (await top(input)), true);
+      await button("移除 移除.txt").click();
+      same("移除附件", await previews.getByRole("listitem").count(), 2);
+
+      await page.route("**/files?*", (route) => route.abort());
+      await say("看附件");
+      await shown(page.getByRole("alert"));
+      same("失敗時還原", [await input.inputValue(), await previews.getByRole("listitem").count()], ["看附件", 2]);
+      await page.unroute("**/files?*");
+      await until("可以送出", () => button("送出").isEnabled());
+      await input.press("Enter");
+      await shown(main.getByText('@"圖 片.png" @"CLAUDE.md"'));
+      await hidden(previews);
+      await hidden(page.getByRole("alert"));
+      same("檔名不會點名 agent", await main.getByText("Claude 收到").count(), 0);
+
+      await until("可以送出", () => button("送出").isEnabled());
+      await choose([file("notes.md")]);
+      await button("送出").click();
+      await shown(text("@notes.md"));
+
+      await until("可以送出", () => button("送出").isEnabled());
+      await input.pressSequentially("看 @");
+      await shown(option("notes.md"));
+      same("agent 在檔案之前", await menu.getByRole("option").allTextContents(),
+        ["@Claude", "@Codex", "@Gemini", "@all(全部)", "@CLAUDE.md", "@notes.md", "@圖 片.png"]);
+      await input.pressSequentially("OTE");
+      await until("只留下符合的檔案", async () => (await menu.getByRole("option").count()) === 1);
+      await input.press("Tab");
+      same("Tab 補完檔案", await input.inputValue(), "看 @notes.md ");
+      await input.pressSequentially("@cl");
+      await shown(option("CLAUDE.md"));
+      await input.press("ArrowDown");
+      await input.press("Enter");
+      same("會誤認成點名的檔名加上引號", await input.inputValue(), '看 @notes.md @"CLAUDE.md" ');
+      await input.pressSequentially("@圖");
+      await option("圖 片").click();
+      same("有空白的檔名加上引號", await input.inputValue(), '看 @notes.md @"CLAUDE.md" @"圖 片.png" ');
+      await input.fill("");
+    },
+
     async choices() {
       await open();
       const mode = page.getByRole("combobox", { name: "點名多位時" });

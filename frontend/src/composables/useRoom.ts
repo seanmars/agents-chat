@@ -3,12 +3,16 @@ import { DefaultChatTransport } from "ai/ui";
 import { computed, nextTick, ref, watch } from "vue";
 import {
   createChat,
+  getFiles,
   getHistory,
   stopChat,
   streamPath,
+  uploadFile,
   type RoomMessage,
   type SendOptions,
 } from "../api";
+import { agents } from "../lib/agents";
+import { fileMention } from "../lib/files";
 import { textOf } from "../lib/rows";
 import type { useChats } from "./useChats";
 
@@ -24,6 +28,7 @@ export function useRoom({ chats, refresh }: ReturnType<typeof useChats>) {
   let loaded: number | null | undefined; // 已載入的最後一則訊息. undefined 代表需要重新載入
   let session = 0; // 切換對話時 +1, 讓進行中的工作作廢
   let connected = false; // 後端接受了最近一次 stream 的 request
+  const uploaded = new WeakMap<File, { chat: number; path: string }>(); // 送出失敗後重試時, 不重複上傳
 
   const chat = useChat<RoomMessage>(() => ({
     id: String(current.value),
@@ -116,14 +121,31 @@ export function useRoom({ chats, refresh }: ReturnType<typeof useChats>) {
     await load(id, mine);
   }
 
+  /** 上傳檔案, 回傳要加在訊息中的 @檔案. */
+  async function attach(chat: number, files: File[]) {
+    const mentions: string[] = [];
+    for (const file of files) {
+      let saved = uploaded.get(file);
+      if (saved?.chat !== chat) {
+        saved = { chat, path: (await uploadFile(chat, file)).path };
+        uploaded.set(file, saved);
+      }
+      mentions.push(fileMention(saved.path, agents.value.map((agent) => agent.name)));
+    }
+    return mentions.join(" ");
+  }
+
+  /** 目前對話的資料夾中的檔案. */
+  const listFiles = async () => (current.value === null ? [] : getFiles(current.value));
+
   /** 回傳後端是否收到訊息. */
-  async function send(text: string, options: SendOptions) {
-    let received = true;
+  async function send(content: string, files: File[], options: SendOptions) {
+    let received = false;
     if (!canSend.value) return false;
     if (current.value === null) {
       const before = session;
       working.value = true;
-      const created = await createChat(text).catch(() => null);
+      const created = await createChat(content || files.map((file) => file.name).join(" ")).catch(() => null);
       if (before !== session) return false;
       working.value = false;
       refresh();
@@ -134,8 +156,12 @@ export function useRoom({ chats, refresh }: ReturnType<typeof useChats>) {
     }
     const id = current.value!;
     await run(async (mine) => {
+      const attached = await attach(id, files);
+      if (mine !== session) return;
+      const text = [content, attached].filter(Boolean).join("\n\n");
       const before = chat.messages.value;
       loaded = undefined;
+      received = true;
       const turn = chat.sendMessage(
         { parts: [{ type: "text", text }], metadata: { time: now() } },
         { body: options },
@@ -158,7 +184,7 @@ export function useRoom({ chats, refresh }: ReturnType<typeof useChats>) {
 
   watch(chats, sync);
 
-  return { current, item, messages: chat.messages, jumps, canSend, canStop, open, send, stop };
+  return { current, item, messages: chat.messages, jumps, canSend, canStop, open, listFiles, send, stop };
 }
 
 const lastUserId = (messages: RoomMessage[]) => {

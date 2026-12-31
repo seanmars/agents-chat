@@ -14,7 +14,7 @@ import { isFinished, toRows, unfinished } from "./lib/rows";
 
 const list = useChats();
 const { chats, agents, offline, refresh, remove } = list;
-const { current, item, messages, jumps, canSend, canStop, open, send, stop } = useRoom(list);
+const { current, item, messages, jumps, canSend, canStop, open, listFiles, send, stop } = useRoom(list);
 
 const composer = useTemplateRef("composer");
 const sidebar = ref(false); // 窄螢幕的對話列表是浮動的
@@ -71,6 +71,7 @@ watch(current, (id) => {
         :names="names"
         :can-send="canSend"
         :can-stop="canStop"
+        :list-files="listFiles"
         :send="send"
         @stop="stop"
       >

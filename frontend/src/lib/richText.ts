@@ -7,7 +7,7 @@ function inlinePattern(names: string[]) {
   const tags = [...names, "all", "全部"].sort((a, b) => b.length - a.length).join("|");
   return new RegExp(
     "`([^`\\n]+)`|\\*\\*([^*\\n]+)\\*\\*|" +
-      `(?<![A-Za-z0-9._%+-])@(${tags})(?![A-Za-z0-9_-])`,
+      `(?<![A-Za-z0-9._%+-])@(?:("[^"\\n]+")|(?:${tags})(?![A-Za-z0-9_-]))`,
     "gi",
   );
 }
@@ -27,11 +27,12 @@ function parseInline(text: string, inline: RegExp): Token[] {
   const tokens: Token[] = [];
   let last = 0;
   for (const match of text.matchAll(inline)) {
-    const [whole, code, bold] = match;
+    const [whole, code, bold, file] = match;
     tokens.push({ type: "text", text: text.slice(last, match.index) });
     last = match.index + whole.length;
     if (code) tokens.push({ type: "code", text: code });
     else if (bold) tokens.push({ type: "bold", text: bold });
+    else if (file) tokens.push({ type: "text", text: whole });
     else tokens.push({ type: "mention", text: whole });
   }
   tokens.push({ type: "text", text: text.slice(last) });

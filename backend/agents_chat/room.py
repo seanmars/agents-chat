@@ -4,6 +4,7 @@ import time
 
 from .agents import SessionLost, kill_tree, run_agent
 from .config import USER
+from .files import list_files, save_file
 from .mentions import find_mentions, strip_mentions
 from .prompts import clean_reply, make_prompt
 from .store import now
@@ -122,6 +123,14 @@ class Room:
                 raise KeyError(chat)
             return to_ui_messages(self.store.messages(chat))
 
+    def list_files(self, chat):
+        """對話不存在時產生 KeyError."""
+        return list_files(self._folder_of(chat))
+
+    def save_file(self, chat, name, data):
+        """回傳實際的檔名. 對話不存在時產生 KeyError."""
+        return save_file(self._folder_of(chat), name, data)
+
     def send(self, chat, text, chain, parallel):
         """加入使用者的訊息並安排回應. 回傳新的 Turn, 沒有點名任何人時是 None.
 
@@ -195,6 +204,13 @@ class Room:
     def _folder(self, name):
         """對話的資料夾. name 是對話的 UUID."""
         return self.workspace / name
+
+    def _folder_of(self, chat):
+        with self.cond:
+            name = self.store.uuid(chat)
+        if name is None:
+            raise KeyError(chat)
+        return self._folder(name)
 
     # ---------- 以下方法要在持有 self.cond 時呼叫 ----------
 

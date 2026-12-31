@@ -100,9 +100,11 @@ uv run server
 - 對話可以搜尋, 刪除, 或匯出成 Markdown.
 - 用右上角的按鈕切換淺色或深色 (Dracula) 主題. 瀏覽器會記住你的選擇. 選擇之前, 主題跟隨系統設定.
 - 每個對話有自己的資料夾. 要讓 agent 處理檔案時:
-  1. 送出第一則訊息以建立對話. 不要 `@` 任何人, agent 就不會先回應.
-  2. 按"複製資料夾路徑", 把檔案放進該資料夾.
-  3. 在訊息中點名 agent 並指定檔名.
+  1. 按輸入框左下方的 `+`, 選擇檔案或圖片. 預覽會顯示在輸入框上方.
+  2. 在訊息中點名 agent, 再送出. 附件這時才會存入資料夾, 並以 `@檔名` 加在訊息最後.
+- 也可以按"複製資料夾路徑", 直接把檔案放進該資料夾. 新對話要先送出第一則訊息才有資料夾.
+- 輸入 `@` 時, 選單也會列出資料夾中的檔案. 用上下鍵選擇, 按 `Tab` 或 `Enter` 補完. 檔名有空白, 或會被當成點名時, 會補完成 `@"檔名"`.
+- 單一附件的上限是 50 MB. 同名的附件會加上序號, 不會覆蓋原有的檔案.
 
 ## 資料與安全
 
@@ -130,6 +132,7 @@ uv run server
 | `backend/agents_chat/build.py` | build 網頁: 執行 `pnpm install` 和 `pnpm build` |
 | `backend/agents_chat/server.py`| JSON API, 發言的 stream 與靜態檔案               |
 | `backend/agents_chat/room.py`  | 聊天室狀態與發言排程                             |
+| `backend/agents_chat/files.py` | 對話資料夾的檔案列表與附件                       |
 | `backend/agents_chat/store.py` | SQLite 存取                                      |
 | `backend/agents_chat/prompts.py` | 組合 prompt, 清理回覆                          |
 | `backend/agents_chat/agents/`  | 讀寫 `agents.toml`, 各 CLI 的指令, 輸出解析與子行程管理 |

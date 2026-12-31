@@ -5,12 +5,12 @@ import re
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
-from .config import FRONTEND, MAX_CHAIN
+from .config import FRONTEND, MAX_CHAIN, MAX_UPLOAD
 from .room import Busy
 
 # 不用 mimetypes: 它會讀 Windows registry, .js 可能變成 text/plain 而無法執行
 CONTENT_TYPES = {".html": "text/html", ".css": "text/css", ".js": "text/javascript"}
-CHAT_PATH = re.compile(r"/api/chats/(\d{1,18})(/stop|/stream)?")
+CHAT_PATH = re.compile(r"/api/chats/(\d{1,18})(/stop|/stream|/files)?")
 
 
 class Server(ThreadingHTTPServer):
@@ -43,9 +43,9 @@ class Handler(BaseHTTPRequestHandler):
         if url.path == "/api/chats":
             return self._json(200, room.list_chats(query.get("q", [""])[0].strip()))
         chat, action = self._chat_path()
-        if chat and not action:
+        if chat and action in (None, "/files"):
             try:
-                return self._json(200, room.history(chat))
+                return self._json(200, room.list_files(chat) if action else room.history(chat))
             except KeyError:
                 return self._json(404, {"error": "not found"})
         if action == "/stream":
@@ -54,11 +54,14 @@ class Handler(BaseHTTPRequestHandler):
         self._static(url.path)
 
     def do_POST(self):
-        if (not self._allowed()
-                or self.headers.get("Content-Type") != "application/json"):
+        chat, action = self._chat_path()
+        # 兩種 Content-Type 都會讓其他網站的呼叫先經過 CORS preflight
+        expected = "application/octet-stream" if action == "/files" else "application/json"
+        if not self._allowed() or self.headers.get("Content-Type") != expected:
             return self._json(403, {"error": "forbidden"})
         room = self.server.room
-        chat, action = self._chat_path()
+        if action == "/files":
+            return self._save_file(chat)
         if action == "/stop":
             room.stop(chat)
             return self._json(200, {"ok": True})
@@ -87,6 +90,26 @@ class Handler(BaseHTTPRequestHandler):
         """從 /api/chats/{id}{action} 取出 (id, action). 不符合時回傳 (None, None)."""
         match = CHAT_PATH.fullmatch(urlsplit(self.path).path)
         return (int(match[1]), match[2]) if match else (None, None)
+
+    def _save_file(self, chat):
+        try:
+            name = parse_qs(urlsplit(self.path).query)["name"][0]
+            size = int(self.headers["Content-Length"])
+            if size < 0:
+                raise ValueError("negative size")
+        except (KeyError, TypeError, ValueError):
+            return self._json(400, {"error": "bad request"})
+        if size > MAX_UPLOAD:
+            return self._json(413, {"error": "too large"})
+        data = self.rfile.read(size)
+        if len(data) < size:  # 瀏覽器中途斷線, 不要留下不完整的檔案
+            return
+        try:
+            self._json(200, {"path": self.server.room.save_file(chat, name, data)})
+        except KeyError:
+            self._json(404, {"error": "not found"})
+        except OSError:
+            self._json(500, {"error": "cannot save"})
 
     def _start_turn(self, chat, data):
         options = self._options(data)

@@ -7,8 +7,10 @@ ALL = ("all", "全部")
 def _pattern(names):
     # 較長的名字優先, 避免名字的開頭是另一個名字時認錯
     tags = sorted((*names, *ALL), key=len, reverse=True)
+    # @"路徑" 是檔案, 裡面的 @ 不是點名. 這時 group 1 是空的
     return re.compile(
-        rf"(?<![A-Za-z0-9._%+-])@({'|'.join(map(re.escape, tags))})(?![A-Za-z0-9_-])", re.I)
+        rf"""(?<![A-Za-z0-9._%+-])@(?:"[^"\n]+"|({'|'.join(map(re.escape, tags))})(?![A-Za-z0-9_-]))""",
+        re.I)
 
 
 def find_mentions(text, names):
@@ -22,4 +24,4 @@ def find_mentions(text, names):
 
 def strip_mentions(text, names):
     """移除對 names 中成員的 @ 點名."""
-    return _pattern(names).sub(" ", text)
+    return _pattern(names).sub(lambda match: " " if match[1] else match[0], text)

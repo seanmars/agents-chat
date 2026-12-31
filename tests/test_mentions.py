@@ -17,12 +17,15 @@ class MentionTest(unittest.TestCase):
             ("@小明 @all", ["小明", "claude1", "claude1-fast", "Reviewer"]),
             ("@全部", NAMES),
             ("me@claude1", []),
+            ('@"claude1.md" @"a @小明.txt"', []),
+            ('@"claude1.md" @小明', ["小明"]),
         ]:
             with self.subTest(text):
                 self.assertEqual(find_mentions(text, NAMES), expected)
 
     def test_strip(self):
         self.assertEqual(strip_mentions("@claude1-fast 午餐 @other", NAMES).split(), ["午餐", "@other"])
+        self.assertEqual(strip_mentions('@claude1 讀 @"claude1.md"', NAMES).split(), ["讀", '@"claude1.md"'])
 
 
 if __name__ == "__main__":
