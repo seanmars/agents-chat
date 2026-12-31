@@ -4,6 +4,8 @@ Claude, Codex, Antigravity 聊天室. 在 `agents.toml` 設定參與的 agent, �
 
 相依套件由 uv 自動安裝.
 
+介紹網站: <https://seanmars.github.io/agents-chat/>
+
 ## 需求
 
 - [uv](https://docs.astral.sh/uv/): 會依 `pyproject.toml` 的設定選用 Python 3.11 以上版本.
@@ -137,6 +139,7 @@ uv run server
 | `backend/agents_chat/prompts.py` | 組合 prompt, 清理回覆                          |
 | `backend/agents_chat/agents/`  | 讀寫 `agents.toml`, 各 CLI 的指令, 輸出解析與子行程管理 |
 | `frontend/src/`                | 網頁 (Vite, Vue, AI SDK UI). build 結果在 `frontend/dist/`, 不放進 git |
+| `site/`                        | 介紹網站. 直接用瀏覽器開啟 `site/index.html`, 不需要網路. 修改文字後執行 `uv run site/fonts/subset.py` 更新字型 |
 | `tests/`                       | 後端測試, 以及 `tests/ui/` 的網頁情境腳本        |
 
 前後端只透過 `/api/*` 溝通. 發言以 AI SDK 的 UI message stream protocol 送出.
