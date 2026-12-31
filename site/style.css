@@ -1239,6 +1239,21 @@ footer {
   font-size: 14px;
 }
 
+.start p a,
+footer a {
+  color: inherit;
+  font-weight: 800;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+}
+.start p a:hover,
+footer a:hover {
+  text-decoration-thickness: 4px;
+}
+footer a:focus-visible {
+  outline-color: var(--yellow);
+}
+
 /* ---------- 全頁特效 ---------- */
 #confetti {
   position: fixed;
